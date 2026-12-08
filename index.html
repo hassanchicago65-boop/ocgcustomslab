@@ -489,7 +489,7 @@ paypal-add-to-cart-button{order:5;}
 .ocg-qty button,.ocg-qty input{height:40px;border:1px solid #d7aa4f;background:white;border-radius:7px;color:#061b33;text-align:center;font-size:16px;width:42px}
 .ocg-buy-controls [data-add-cart]{width:100%;padding:14px;background:#dfb343;color:#061b33;border:0;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer}
 @media(max-width:700px){header{gap:8px;flex-wrap:wrap}.brand{flex:1;min-width:0}.brand-text b{font-size:clamp(12px,3.7vw,18px)}.brand-text small{letter-spacing:1px;font-size:8px}#ocgMenuToggle{display:block;width:100%;background:#061b33;color:white;border:0;padding:12px;text-align:left;font-weight:700}.catnav{display:none;position:static;white-space:normal}.catnav.ocg-menu-open{display:flex;flex-wrap:wrap}.catnav a{flex:1 0 45%}}
-</style></head>
+</style><style>@media(max-width:700px){#catnav.catnav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;position:sticky;top:66px;scrollbar-width:none}#catnav.catnav::-webkit-scrollbar{display:none}#catnav.catnav a{flex:0 0 auto;padding:12px 14px}}</style></head>
 <body>
 <div class="topbar">
   <span>Welcome to OCG — Trading Cards • Coins • Collectibles • Art • Ceramics • Food & More</span>
@@ -525,7 +525,7 @@ paypal-add-to-cart-button{order:5;}
 
   
 
-<button id="ocgMenuToggle" type="button" aria-controls="catnav" aria-expanded="false">☰ Shop Categories</button><nav class="catnav" id="catnav"></nav>
+<nav class="catnav" id="catnav"></nav>
 
 <section class="hero" id="top"
     style="background:linear-gradient(90deg,rgba(3,14,28,.65),rgba(3,14,28,.05)),url('ocg-banner.png') center/cover no-repeat">
@@ -1765,9 +1765,6 @@ document.head.appendChild(mobileProductFix);
     childList: true,
     subtree: true
   });
-  const menu = document.getElementById('ocgMenuToggle'); const nav = document.getElementById('catnav');
-  menu.onclick = () => { const open = nav.classList.toggle('ocg-menu-open'); menu.setAttribute('aria-expanded', String(open)); };
-  nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('ocg-menu-open'); menu.setAttribute('aria-expanded','false'); } });
   addCartButtons();
   renderCart();
 })();
