@@ -481,7 +481,15 @@ paypal-add-to-cart-button{order:5;}
   display:none !important;
 }
 </style>
-</head>
+<style>
+#ocgMenuToggle{display:none}
+.ocg-buy-controls{display:grid;gap:10px;width:100%}
+.ocg-qty{display:flex;align-items:center;gap:8px}
+.ocg-qty span{margin-right:auto;font-weight:700}
+.ocg-qty button,.ocg-qty input{height:40px;border:1px solid #d7aa4f;background:white;border-radius:7px;color:#061b33;text-align:center;font-size:16px;width:42px}
+.ocg-buy-controls [data-add-cart]{width:100%;padding:14px;background:#dfb343;color:#061b33;border:0;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer}
+@media(max-width:700px){header{gap:8px;flex-wrap:wrap}.brand{flex:1;min-width:0}.brand-text b{font-size:clamp(12px,3.7vw,18px)}.brand-text small{letter-spacing:1px;font-size:8px}#ocgMenuToggle{display:block;width:100%;background:#061b33;color:white;border:0;padding:12px;text-align:left;font-weight:700}.catnav{display:none;position:static;white-space:normal}.catnav.ocg-menu-open{display:flex;flex-wrap:wrap}.catnav a{flex:1 0 45%}}
+</style></head>
 <body>
 <div class="topbar">
   <span>Welcome to OCG — Trading Cards • Coins • Collectibles • Art • Ceramics • Food & More</span>
@@ -517,7 +525,7 @@ paypal-add-to-cart-button{order:5;}
 
   
 
-<nav class="catnav" id="catnav"></nav>
+<button id="ocgMenuToggle" type="button" aria-controls="catnav" aria-expanded="false">☰ Shop Categories</button><nav class="catnav" id="catnav"></nav>
 
 <section class="hero" id="top"
     style="background:linear-gradient(90deg,rgba(3,14,28,.65),rgba(3,14,28,.05)),url('ocg-banner.png') center/cover no-repeat">
@@ -709,7 +717,7 @@ function productCard(p){
       ? "Food tax handled separately"
       : "10.5% tax where applicable";
 
-  const pay = `<a class="paypal" href="#" onclick="this.closest('article.product').querySelector('[data-add-cart]').click();document.getElementById('ocgCartButton').click();return false">Add to Cart</a>`;
+  const pay = ``;
     
         
     
@@ -1652,7 +1660,7 @@ document.head.appendChild(mobileProductFix);
   button.id = "ocgCartButton";
   button.textContent = "🛒 Cart";
   button.style.cssText =
-    "position:fixed;right:16px;bottom:90px;z-index:9999;padding:14px;background:#ffd43b;border:0;border-radius:12px;font-weight:bold;font-size:17px";
+    "flex-shrink:0;padding:10px;background:#dfb343;color:#061b33;border:0;border-radius:8px;font-weight:bold;font-size:14px;white-space:nowrap";
 
   const panel = document.createElement("div");
   panel.id = "ocgCartPanel";
@@ -1669,7 +1677,7 @@ document.head.appendChild(mobileProductFix);
       </button>
       <p id="ocgCartError" style="color:#b42318"></p>
     </div>`;
-  document.body.append(button, panel);
+  document.querySelector('header').append(button); document.body.append(panel);
 
   function renderCart() {
     const ids = Object.keys(cart).filter(id => getProduct(id));
@@ -1698,9 +1706,10 @@ document.head.appendChild(mobileProductFix);
 
       const box = document.createElement("div");
       box.innerHTML = `
-     <input type="number" min="1" value="1" style="width:80px;padding:12px;background:#fff4c2;border:2px solid #d7aa4f;border-radius:10px;color:#061b33;font-size:18px;font-weight:bold">   
+        <div class="ocg-qty"><span>Quantity</span><button type="button" data-qty-step="-1" aria-label="Decrease quantity">−</button><input type="number" min="1" value="1" aria-label="Quantity"><button type="button" data-qty-step="1" aria-label="Increase quantity">+</button></div>
         <button type="button" data-add-cart="${id}">Add to Cart</button>`;
-      place.after(box);
+      box.className = 'ocg-buy-controls';
+      place.replaceChildren(box);
     });
   }
 
@@ -1711,6 +1720,8 @@ document.head.appendChild(mobileProductFix);
   document.getElementById("ocgCartClose").onclick = () => panel.style.display = "none";
 
   document.addEventListener("click", async event => {
+    const step = event.target.closest('[data-qty-step]');
+    if (step) { const input = step.parentElement.querySelector('input'); input.value = Math.max(1, (Number(input.value) || 1) + Number(step.dataset.qtyStep)); return; }
     const add = event.target.closest("[data-add-cart]");
     if (add) {
       const p = getProduct(add.dataset.addCart);
@@ -1754,6 +1765,9 @@ document.head.appendChild(mobileProductFix);
     childList: true,
     subtree: true
   });
+  const menu = document.getElementById('ocgMenuToggle'); const nav = document.getElementById('catnav');
+  menu.onclick = () => { const open = nav.classList.toggle('ocg-menu-open'); menu.setAttribute('aria-expanded', String(open)); };
+  nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('ocg-menu-open'); menu.setAttribute('aria-expanded','false'); } });
   addCartButtons();
   renderCart();
 })();
