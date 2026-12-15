@@ -68,7 +68,7 @@
     </section>
 
     <section id="offersPanel" class="panel hidden">
-      <div class="toprow"><div><h2 style="margin:0">Buyer offers</h2><p class="hint">New offers are saved here. Email the buyer to accept, decline, or discuss the offer.</p></div><button id="reloadOffers">Refresh offers</button></div>
+      <div class="toprow"><div><h2 style="margin:0">Buyer offers</h2><p class="hint">Accept an offer and open a ready-to-send email to the buyer.</p></div><button id="reloadOffers">Refresh offers</button></div>
       <div id="offerList" style="margin-top:14px"></div>
     </section>
   </main>
@@ -121,7 +121,7 @@
           const body=encodeURIComponent(`Hello ${offer.buyer_name},\n\nThank you for your offer of $${Number(offer.offer_price).toFixed(2)} for ${offer.product_title}.\n\n`);
           const mailto=`mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
           const date=offer.created_at ? new Date(`${offer.created_at.replace(" ","T")}Z`).toLocaleString() : "";
-          return `<article class="offer-row" data-offer-id="${escapeHTML(offer.id)}"><div><b>${title}</b><p><strong>Offer: $${Number(offer.offer_price).toFixed(2)}</strong> · Listed: $${Number(offer.listed_price).toFixed(2)}</p><p class="offer-meta">${escapeHTML(offer.buyer_name)} · <a href="${escapeHTML(mailto)}">${escapeHTML(email)}</a>${date?` · ${escapeHTML(date)}`:""}</p>${offer.message?`<p class="offer-message">${escapeHTML(offer.message)}</p>`:""}</div><div class="offer-tools"><a href="${escapeHTML(mailto)}">Email buyer</a><select aria-label="Offer status" data-offer-status><option${offer.status==="Pending"?" selected":""}>Pending</option><option${offer.status==="Contacted"?" selected":""}>Contacted</option><option${offer.status==="Accepted"?" selected":""}>Accepted</option><option${offer.status==="Declined"?" selected":""}>Declined</option><option${offer.status==="Closed"?" selected":""}>Closed</option></select></div></article>`;
+          return `<article class="offer-row" data-offer-id="${escapeHTML(offer.id)}"><div><b>${title}</b><p><strong>Offer: $${Number(offer.offer_price).toFixed(2)}</strong> · Listed: $${Number(offer.listed_price).toFixed(2)}</p><p class="offer-meta">${escapeHTML(offer.buyer_name)} · <a href="${escapeHTML(mailto)}">${escapeHTML(email)}</a>${date?` · ${escapeHTML(date)}`:""}</p>${offer.message?`<p class="offer-message">${escapeHTML(offer.message)}</p>`:""}</div><div class="offer-tools"><button type="button" data-action="accept-email" title="Accept this offer and prepare an email to the buyer">${offer.status==="Accepted"?"Email buyer":"Accept & email buyer"}</button><select aria-label="Offer status" data-offer-status><option${offer.status==="Pending"?" selected":""}>Pending</option><option${offer.status==="Contacted"?" selected":""}>Contacted</option><option${offer.status==="Accepted"?" selected":""}>Accepted</option><option${offer.status==="Declined"?" selected":""}>Declined</option><option${offer.status==="Closed"?" selected":""}>Closed</option></select></div></article>`;
         }).join("");
       }
       function escapeHTML(value) { return String(value ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -149,6 +149,25 @@
         const status=p.status==="Archived"?"For Sale":"Archived";
         try { await request(`/admin/products/${encodeURIComponent(p.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...p,status})}); message(status==="Archived"?"Listing archived.":"Listing restored.","ok"); await refresh(); }
         catch(error){message(error.message,"error");}
+      });
+      $("offerList").addEventListener("click",async event=>{
+        const button=event.target.closest("button[data-action='accept-email']"); if(!button)return;
+        const row=button.closest("[data-offer-id]"); if(!row)return;
+        const offer=offers.find(item=>item.id===row.dataset.offerId); if(!offer)return;
+        const subject=encodeURIComponent("We accept your offer for "+offer.product_title);
+        const body=encodeURIComponent("Hello "+offer.buyer_name+",\n\nWe accept your offer of $"+Number(offer.offer_price).toFixed(2)+" for "+offer.product_title+". Please reply to this email so we can arrange payment and shipping.\n\nThank you,\nOCG Marketplace");
+        const mailto="mailto:"+encodeURIComponent(offer.buyer_email)+"?subject="+subject+"&body="+body;
+        button.disabled=true;
+        try {
+          if(offer.status!=="Accepted"){
+            await request("/admin/offers/"+encodeURIComponent(offer.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"Accepted"})});
+            offer.status="Accepted";
+            renderOffers();
+          }
+          message("Offer accepted. Email draft opened; press Send to notify the buyer.","ok");
+          window.location.href=mailto;
+        } catch(error) { message(error.message,"error"); }
+        finally { button.disabled=false; }
       });
       $("offerList").addEventListener("change",async event=>{
         const select=event.target.closest("[data-offer-status]"); if(!select)return;
