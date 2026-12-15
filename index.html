@@ -1883,7 +1883,7 @@ document.head.appendChild(mobileProductFix);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Your offer could not be sent. Please try again.");
       form.reset();
-      feedback.textContent = "Offer sent. OCG will review it and contact you by email. The item is not reserved.";
+      feedback.textContent = result.notificationSent === false ? "Your offer was saved, but OCG could not be notified by email. Please contact OCG through the website." : "Offer sent. OCG will review it and contact you by email. The item is not reserved.";
       submit.textContent = "Offer Sent";
     } catch (error) {
       feedback.textContent = error.message;
