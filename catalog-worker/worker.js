@@ -45,7 +45,6 @@ function rowToProduct(row) {
     shipping: Number(row.shipping || 0),
     quantity: row.quantity == null ? null : Number(row.quantity),
     stripeUrl: row.stripe_url || "",
-    taxCode: row.tax_code || "txcd_99999999",
     
     status: row.status
   };
@@ -77,7 +76,6 @@ function validProduct(input) {
   if (!Number.isFinite(input.shipping) || input.shipping < 0 || input.shipping > 100000) return "Enter a valid shipping fee.";
   if (input.quantity !== null && (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > 1000000)) return "Enter a whole-number stock quantity.";
     if (typeof input.stripeUrl !== "string" || (input.stripeUrl && !input.stripeUrl.startsWith("https://buy.stripe.com/"))) return "Enter a valid Stripe payment link.";
-  if (typeof input.taxCode !== "string" || !/^txcd_[0-9]{8}$/.test(input.taxCode)) return "Enter a valid Stripe tax code.";
    
   if (!["For Sale", "Draft", "Archived"].includes(input.status)) return "Choose a valid listing status.";
   return "";
@@ -108,18 +106,103 @@ async function saveProduct(request, env, headers, id = "") {
   const issue = validProduct(input);
   if (issue) return response({ error: issue }, 400, headers);
   const productId = id || makeId(input.title);
- const values = [productId, input.category, input.title.trim(), input.subtitle.trim(), JSON.stringify(input.images), input.price, input.shipping, input.quantity, input.paypalCartId.trim(), input.paypal.trim(), input.stripeUrl.trim(), input.taxCode.trim(), input.status]; 
+ const values = [productId, input.category, input.title.trim(), input.subtitle.trim(), JSON.stringify(input.images), input.price, input.shipping, input.quantity, input.paypalCartId.trim(), input.paypal.trim(), input.stripeUrl.trim(), input.status]; 
   if (id) {
-const result = await env.DB.prepare("UPDATE products SET category=?,title=?,subtitle=?,images_json=?,price=?,shipping=?,quantity=?,paypal_cart_id=?,paypal_url=?,stripe_url=?,tax_code=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+const result = await env.DB.prepare("UPDATE products SET category=?,title=?,subtitle=?,images_json=?,price=?,shipping=?,quantity=?,paypal_cart_id=?,paypal_url=?,stripe_url=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
       .bind(...values.slice(1), id).run();
     if (!result.meta?.changes) return response({ error: "This listing could not be found." }, 404, headers);
   } else {
- await env.DB.prepare("INSERT INTO products (id,category,title,subtitle,images_json,price,shipping,quantity,paypal_cart_id,paypal_url,stripe_url,tax_code,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)") 
+ await env.DB.prepare("INSERT INTO products (id,category,title,subtitle,images_json,price,shipping,quantity,paypal_cart_id,paypal_url,stripe_url,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)") 
       .bind(...values).run();
   }
   const row = await env.DB.prepare("SELECT * FROM products WHERE id=?").bind(productId).first();
   return response({ product: rowToProduct(row) }, id ? 200 : 201, headers);
 }
+
+async function submitOffer(request, env, headers) {
+  if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
+    return response({ error: "Offer requests must be submitted from the OCG website." }, 403, headers);
+  }
+
+  let input;
+  try { input = await request.json(); }
+  catch { return response({ error: "Offer information is invalid." }, 400, headers); }
+  if (typeof input?.website === "string" && input.website.trim()) {
+    return response({ submitted: true }, 201, headers);
+  }
+
+  const productId = typeof input?.productId === "string" ? input.productId.trim() : "";
+  const productTitle = typeof input?.productTitle === "string" ? input.productTitle.trim() : "";
+  const buyerName = typeof input?.buyerName === "string" ? input.buyerName.trim() : "";
+  const buyerEmail = typeof input?.buyerEmail === "string" ? input.buyerEmail.trim().toLowerCase() : "";
+  const message = typeof input?.message === "string" ? input.message.trim() : "";
+  const listedPrice = Number(input?.listedPrice);
+  const offerPrice = Number(input?.offerPrice);
+  if (!productId || productId.length > 140 || !productTitle || productTitle.length > 180 ||
+      !buyerName || buyerName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail) ||
+      buyerEmail.length > 254 || message.length > 1000 || !Number.isFinite(listedPrice) ||
+      !Number.isFinite(offerPrice) || offerPrice <= 0 || offerPrice >= listedPrice) {
+    return response({ error: "Enter your name, a valid email, and an offer below the listed price." }, 400, headers);
+  }
+
+  let title = productTitle;
+  let currentPrice = listedPrice;
+  const product = await env.DB.prepare(
+    "SELECT title,price,status FROM products WHERE id=?"
+  ).bind(productId).first();
+  if (product) {
+    if (product.status !== "For Sale") return response({ error: "This item is no longer available." }, 409, headers);
+    title = product.title;
+    currentPrice = Number(product.price);
+    if (offerPrice >= currentPrice) {
+      return response({ error: "Enter an offer below the current listed price." }, 400, headers);
+    }
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const ipHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const recent = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM offers WHERE ip_hash=? AND created_at >= datetime('now','-1 hour')"
+  ).bind(ipHash).first();
+  if (Number(recent?.total || 0) >= 10) {
+    return response({ error: "Too many offers were submitted recently. Please try again later." }, 429, headers);
+  }
+
+  const offerId = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO offers (id,product_id,product_title,listed_price,offer_price,buyer_name,buyer_email,message,ip_hash) VALUES (?,?,?,?,?,?,?,?,?)"
+  ).bind(offerId, productId, title, currentPrice, offerPrice, buyerName, buyerEmail, message, ipHash).run();
+  return response({ submitted: true, offerId }, 201, headers);
+}
+
+async function listOffers(request, env, headers) {
+  if (!authorized(request, env)) return response({ error: "Sign in with your admin key again." }, 401, headers);
+  try {
+    const { results = [] } = await env.DB.prepare(
+      "SELECT id,product_id,product_title,listed_price,offer_price,buyer_name,buyer_email,message,status,created_at FROM offers ORDER BY created_at DESC LIMIT 300"
+    ).all();
+    return response({ offers: results }, 200, headers);
+  } catch {
+    return response({ error: "Offer requests are not ready. Apply the latest catalog database migration." }, 503, headers);
+  }
+}
+
+async function updateOffer(request, env, headers, id) {
+  if (!authorized(request, env)) return response({ error: "Sign in with your admin key again." }, 401, headers);
+  let input;
+  try { input = await request.json(); }
+  catch { return response({ error: "Offer update is invalid." }, 400, headers); }
+  if (!["Pending", "Contacted", "Accepted", "Declined", "Closed"].includes(input?.status)) {
+    return response({ error: "Choose a valid offer status." }, 400, headers);
+  }
+  const result = await env.DB.prepare(
+    "UPDATE offers SET status=? WHERE id=?"
+  ).bind(input.status, id).run();
+  if (!result.meta?.changes) return response({ error: "This offer could not be found." }, 404, headers);
+  return response({ updated: true }, 200, headers);
+}
+
 async function createStripeCheckout(request, env, headers) {
   const secret = env.STRIPE_SECRET_KEY || env.STRIPE_SECRET;
   if (!secret) {
@@ -156,7 +239,7 @@ async function createStripeCheckout(request, env, headers) {
     }
 
     const p = await env.DB.prepare(
-      "SELECT id,title,price,shipping,quantity,status,tax_code FROM products WHERE id=?"
+      "SELECT id,title,price,shipping,quantity,status FROM products WHERE id=?"
     ).bind(item.id).first();
 
     if (!p || p.status !== "For Sale") {
@@ -169,19 +252,18 @@ async function createStripeCheckout(request, env, headers) {
       }, 409, headers);
     }
 
-    const addLine = (name, cents, qty, taxCode) => {
+    const addLine = (name, cents, qty) => {
       form.set(`line_items[${line}][price_data][currency]`, "usd");
       form.set(`line_items[${line}][price_data][unit_amount]`, String(cents));
       form.set(`line_items[${line}][price_data][product_data][name]`, name);
-      form.set(`line_items[${line}][price_data][product_data][tax_code]`, taxCode);
       form.set(`line_items[${line}][quantity]`, String(qty));
       line++;
     };
 
-    addLine(p.title, Math.round(Number(p.price) * 100), item.quantity, p.tax_code || "txcd_99999999");
+    addLine(p.title, Math.round(Number(p.price) * 100), item.quantity);
 
-    const shipping = Math.round(Number(p.shipping || 0) * 100) + (Number(p.shipping || 0) > 0 ? Math.max(0, item.quantity - 1) * 50 : 0);
-    if (shipping > 0) addLine(p.title + " shipping", shipping, 1, "txcd_92010001");
+    const shipping = Math.round(Number(p.shipping || 0) * 100);
+    if (shipping > 0) addLine(p.title + " shipping", shipping, 1);
   }
 
   const stripe = await fetch("https://api.stripe.com/v1/checkout/sessions", {
@@ -235,14 +317,15 @@ async function createNativePaymentIntent(request, env, headers) {
   form.set("customer_details[address][state]", address.state.trim().toUpperCase());
   form.set("customer_details[address][postal_code]", address.postalCode.trim());
 
-  let shippingCents = 0;
+  let baseShippingCents = 0;
+  let totalQuantity = 0;
   let itemCount = 0;
   for (const item of input.items) {
     if (typeof item?.id !== "string" || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
       return response({ error: "A cart quantity is invalid." }, 400, headers);
     }
     const product = await env.DB.prepare(
-      "SELECT id,title,category,price,shipping,quantity,status,tax_code FROM products WHERE id=?"
+      "SELECT id,title,category,price,shipping,quantity,status FROM products WHERE id=?"
     ).bind(item.id).first();
     if (!product || product.status !== "For Sale") return response({ error: "An item is no longer for sale." }, 409, headers);
     if (product.quantity != null && item.quantity > Number(product.quantity)) {
@@ -254,10 +337,12 @@ async function createNativePaymentIntent(request, env, headers) {
     if (!Number.isSafeInteger(amount) || amount < 0) return response({ error: "An item price is invalid." }, 400, headers);
     form.set(`line_items[${index}][amount]`, String(amount));
     form.set(`line_items[${index}][reference]`, product.id);
-    form.set(`line_items[${index}][tax_code]`, product.tax_code || "txcd_99999999");
+    form.set(`line_items[${index}][tax_code]`, "txcd_99999999");
     form.set(`line_items[${index}][tax_behavior]`, "exclusive");
-    shippingCents += Math.round(Number(product.shipping || 0) * 100) + (Number(product.shipping || 0) > 0 ? Math.max(0, item.quantity - 1) * 50 : 0);
+    baseShippingCents = Math.max(baseShippingCents, Math.round(Number(product.shipping || 0) * 100));
+    totalQuantity += item.quantity;
   }
+  const shippingCents = baseShippingCents + Math.max(0, totalQuantity - 1) * 50;
   if (shippingCents > 0) {
     form.set("shipping_cost[amount]", String(shippingCents));
     form.set("shipping_cost[tax_code]", "txcd_92010001");
@@ -370,6 +455,10 @@ export default {
     }
 
     if (url.pathname === "/catalog-api/images" && request.method === "POST") return uploadImages(request, env, headers);
+    if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);
+    if (url.pathname === "/catalog-api/admin/offers" && request.method === "GET") return listOffers(request, env, headers);
+    const offerMatch = url.pathname.match(/^\/catalog-api\/admin\/offers\/([a-f0-9-]+)$/);
+    if (offerMatch && request.method === "PUT") return updateOffer(request, env, headers, offerMatch[1]);
     if (url.pathname === "/catalog-api/admin/products" && request.method === "GET") {
       if (!authorized(request, env)) return response({ error: "Sign in with your admin key again." }, 401, headers);
       try { return response({ products: await listProducts(env) }, 200, headers); }

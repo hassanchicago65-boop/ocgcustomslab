@@ -16,6 +16,7 @@
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.hint{font-size:13px;color:var(--muted);margin:6px 0 0;line-height:1.45}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}button{min-height:46px;padding:0 18px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:700 15px Arial;cursor:pointer}button.primary{background:var(--navy);color:#fff;border-color:var(--navy)}button.warn{color:var(--red)}button:disabled{opacity:.55;cursor:wait}
     #notice{display:none;padding:12px 14px;border-radius:10px;margin-top:14px;line-height:1.45}#notice.show{display:block}#notice.error{background:#fef3f2;color:#912018}#notice.ok{background:#ecfdf3;color:#12623d}#notice.info{background:#eef4ff;color:#214a8a}
     .listing{display:grid;grid-template-columns:76px 1fr auto;align-items:center;gap:13px;padding:13px 0;border-top:1px solid var(--line)}.listing img{width:76px;height:76px;object-fit:cover;border-radius:9px;background:#eef1f5}.listing b{display:block;margin-bottom:5px}.listing small{color:var(--muted);line-height:1.4}.listing .actions{margin:0;justify-content:flex-end}.badge{display:inline-block;background:#f0e7d2;color:#72551b;border-radius:99px;padding:4px 8px;font-size:12px;font-weight:700;margin-top:5px}
+    .offer-row{padding:16px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}.offer-row p{margin:8px 0;line-height:1.45}.offer-row .offer-meta{color:var(--muted);font-size:13px}.offer-row .offer-message{white-space:pre-wrap;background:#f7f8fa;border-radius:8px;padding:10px}.offer-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.offer-tools select{width:auto;min-height:40px;padding:7px 10px}.offer-tools a{color:#164e63;font-weight:700;font-size:14px}
     .toprow{display:flex;justify-content:space-between;align-items:center;gap:12px}.hidden{display:none!important}.secure{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.secure input{max-width:320px}
     @media(max-width:620px){header{align-items:flex-start;flex-direction:column}.panel{padding:17px}.grid{grid-template-columns:1fr}.toprow{align-items:flex-start;flex-direction:column}.listing{grid-template-columns:58px 1fr}.listing img{width:58px;height:58px}.listing .actions{grid-column:1/-1;justify-content:flex-start}}
   </style>
@@ -52,11 +53,7 @@
           <div><label for="shipping">Shipping fee (USD) *</label><input id="shipping" required type="number" min="0" step="0.01" placeholder="4.99"></div>
           <div><label for="quantity">Quantity in stock</label><input id="quantity" type="number" min="0" step="1" placeholder="Leave empty if not tracked"></div>
           <div><label for="status">Listing status</label><select id="status"><option>For Sale</option><option>Draft</option><option>Archived</option></select></div>
-          <div><label for="taxCode">Stripe tax code</label><input id="taxCode" value="txcd_99999999" pattern="txcd_[0-9]{8}" placeholder="txcd_41054002"><p class="hint">Set the Stripe tax code for this product. Generic default: txcd_99999999.</p></div>
         </div>
-       
-
-
 <input id="paypalCartId" type="hidden">
 <input id="paypal" type="hidden"> 
         
@@ -69,6 +66,11 @@
       <div class="toprow"><h2 style="margin:0">Your products</h2><button id="reloadList">Refresh list</button></div>
       <div id="productList" style="margin-top:14px"></div>
     </section>
+
+    <section id="offersPanel" class="panel hidden">
+      <div class="toprow"><div><h2 style="margin:0">Buyer offers</h2><p class="hint">New offers are saved here. Email the buyer to accept, decline, or discuss the offer.</p></div><button id="reloadOffers">Refresh offers</button></div>
+      <div id="offerList" style="margin-top:14px"></div>
+    </section>
   </main>
   <script>
     (() => {
@@ -76,6 +78,7 @@
       let adminKey = "";
       let editing = null;
       let products = [];
+      let offers = [];
       const api = "/catalog-api";
       const message = (text, kind="info") => { const n=$("notice"); n.textContent=text; n.className=`show ${kind}`; };
       const clearMessage = () => { $("notice").className=""; };
@@ -93,15 +96,33 @@
         $("signedIn").classList.toggle("hidden", !on);
         $("formPanel").classList.toggle("hidden", !on);
         $("listPanel").classList.toggle("hidden", !on);
+        $("offersPanel").classList.toggle("hidden", !on);
       }
       async function refresh() {
-        try { products=(await request("/admin/products")).products || []; renderList(); }
+        try { products=(await request("/admin/products")).products || []; renderList(); await refreshOffers(); }
         catch (error) { if (/key|sign in/i.test(error.message)) { adminKey=""; signedIn(false); } message(error.message,"error"); }
+      }
+      async function refreshOffers() {
+        try { offers=(await request("/admin/offers")).offers || []; renderOffers(); }
+        catch (error) { $("offerList").innerHTML=`<p class="muted">${escapeHTML(error.message)}</p>`; }
       }
       function renderList() {
         const root=$("productList");
         if (!products.length) { root.innerHTML='<p class="muted">No products have been saved yet.</p>'; return; }
         root.innerHTML=products.map(p=>`<article class="listing" data-id="${escapeHTML(p.id)}"><img src="${escapeHTML(p.images?.[0]||"")}" alt=""><div><b>${escapeHTML(p.title)}</b><small>${escapeHTML(p.category)} · $${Number(p.price).toFixed(2)} · Shipping $${Number(p.shipping).toFixed(2)}${p.quantity==null?"":` · Stock ${p.quantity}`}</small><br><span class="badge">${escapeHTML(p.status)}</span></div><div class="actions"><button data-action="edit">Edit</button><button data-action="archive" class="warn">${p.status==="Archived"?"Restore":"Archive"}</button></div></article>`).join("");
+      }
+      function renderOffers() {
+        const root=$("offerList");
+        if (!offers.length) { root.innerHTML='<p class="muted">No offers yet.</p>'; return; }
+        root.innerHTML=offers.map(offer=>{
+          const title=escapeHTML(offer.product_title);
+          const email=String(offer.buyer_email||"");
+          const subject=encodeURIComponent(`Your offer for ${offer.product_title}`);
+          const body=encodeURIComponent(`Hello ${offer.buyer_name},\n\nThank you for your offer of $${Number(offer.offer_price).toFixed(2)} for ${offer.product_title}.\n\n`);
+          const mailto=`mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
+          const date=offer.created_at ? new Date(`${offer.created_at.replace(" ","T")}Z`).toLocaleString() : "";
+          return `<article class="offer-row" data-offer-id="${escapeHTML(offer.id)}"><div><b>${title}</b><p><strong>Offer: $${Number(offer.offer_price).toFixed(2)}</strong> · Listed: $${Number(offer.listed_price).toFixed(2)}</p><p class="offer-meta">${escapeHTML(offer.buyer_name)} · <a href="${escapeHTML(mailto)}">${escapeHTML(email)}</a>${date?` · ${escapeHTML(date)}`:""}</p>${offer.message?`<p class="offer-message">${escapeHTML(offer.message)}</p>`:""}</div><div class="offer-tools"><a href="${escapeHTML(mailto)}">Email buyer</a><select aria-label="Offer status" data-offer-status><option${offer.status==="Pending"?" selected":""}>Pending</option><option${offer.status==="Contacted"?" selected":""}>Contacted</option><option${offer.status==="Accepted"?" selected":""}>Accepted</option><option${offer.status==="Declined"?" selected":""}>Declined</option><option${offer.status==="Closed"?" selected":""}>Closed</option></select></div></article>`;
+        }).join("");
       }
       function escapeHTML(value) { return String(value ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
       function resetForm() {
@@ -109,7 +130,7 @@
       }
       function editProduct(p) {
         editing=p.id; $("formHeading").textContent="Edit product"; $("saveProduct").textContent="Save changes"; $("cancelEdit").classList.remove("hidden"); $("photos").required=false; $("photoHint").textContent=`Current photos: ${p.images.length}. Choose new photos to replace them, or leave empty to keep them.`;
-      $("title").value=p.title; $("category").value=p.category; $("description").value=p.subtitle||""; $("price").value=p.price; $("shipping").value=p.shipping; $("quantity").value=p.quantity??""; $("status").value=p.status; $("taxCode").value=p.taxCode||"txcd_99999999"; $("paypalCartId").value=p.paypalCartId||""; $("paypal").value=p.paypal||"";   
+      $("title").value=p.title; $("category").value=p.category; $("description").value=p.subtitle||""; $("price").value=p.price; $("shipping").value=p.shipping; $("quantity").value=p.quantity??""; $("status").value=p.status; $("paypalCartId").value=p.paypalCartId||""; $("paypal").value=p.paypal||"";
         $("formPanel").scrollIntoView({behavior:"smooth",block:"start"});
       }
       $("signIn").addEventListener("click", async()=>{
@@ -119,6 +140,7 @@
       });
       $("signOut").addEventListener("click",()=>{adminKey="";$("adminKey").value="";signedIn(false);resetForm();clearMessage();});
       $("reloadList").addEventListener("click",refresh);
+      $("reloadOffers").addEventListener("click",refreshOffers);
       $("cancelEdit").addEventListener("click",resetForm);
       $("productList").addEventListener("click",async event=>{
         const button=event.target.closest("button[data-action]"); if(!button)return;
@@ -128,14 +150,24 @@
         try { await request(`/admin/products/${encodeURIComponent(p.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...p,status})}); message(status==="Archived"?"Listing archived.":"Listing restored.","ok"); await refresh(); }
         catch(error){message(error.message,"error");}
       });
+      $("offerList").addEventListener("change",async event=>{
+        const select=event.target.closest("[data-offer-status]"); if(!select)return;
+        const row=select.closest("[data-offer-id]"); if(!row)return;
+        select.disabled=true;
+        try {
+          await request(`/admin/offers/${encodeURIComponent(row.dataset.offerId)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:select.value})});
+          message("Offer status updated.","ok");
+          await refreshOffers();
+        } catch(error) { message(error.message,"error"); }
+        finally { select.disabled=false; }
+      });
       $("productForm").addEventListener("submit",async event=>{
         event.preventDefault(); clearMessage(); const button=$("saveProduct"); button.disabled=true;
         try {
           let images=editing?products.find(p=>p.id===editing).images:[];
           const files=[...$("photos").files];
           if(files.length){ if(files.length>5)throw new Error("Choose no more than 5 photos."); const data=new FormData(); files.forEach(file=>data.append("photos",file)); images=(await request("/images",{method:"POST",body:data})).images; }
-          const payload={category:$("category").value,title:$("title").value.trim(),subtitle:$("description").value.trim(),images,price:Number($("price").value),shipping:Number($("shipping").value),quantity:quantity===""?null:Number(quantity),stripeUrl:"",taxCode:$("taxCode").value.trim()||"txcd_99999999",paypalCartId:$("paypalCartId").value.trim(),paypal:$("paypal").value.trim(),status:$("status").value};
-          
+          const payload={category:$("category").value,title:$("title").value.trim(),subtitle:$("description").value.trim(),images,price:Number($("price").value),shipping:Number($("shipping").value),quantity:quantity===""?null:Number(quantity),stripeUrl:"",paypalCartId:$("paypalCartId").value.trim(),paypal:$("paypal").value.trim(),status:$("status").value};
           
           
           const path=editing?`/admin/products/${encodeURIComponent(editing)}`:"/admin/products";

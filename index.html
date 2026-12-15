@@ -488,6 +488,23 @@ paypal-add-to-cart-button{order:5;}
 #paypal-container-RAHMDZF2PPXPL #desc-label{
   display:none !important;
 }
+.offer-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.offer-actions button{min-height:44px;padding:0 16px;border:1px solid #c8a24b;border-radius:9px;background:#fff;color:#061b33;font-weight:800;cursor:pointer}
+.offer-actions button:hover{background:#fff8e6}
+.offer-dialog{width:min(520px,calc(100% - 28px));border:0;border-radius:18px;padding:0;box-shadow:0 24px 80px #00152c44}
+.offer-dialog::backdrop{background:#061b3380;backdrop-filter:blur(2px)}
+.offer-form{padding:24px;color:#142033}
+.offer-form h2{margin:0 48px 8px 0;color:#061b33;font-size:25px}
+.offer-form .offer-subtitle{margin:0 0 18px;color:#667085;line-height:1.45}
+.offer-form label{display:block;margin:14px 0 6px;font-size:14px;font-weight:700}
+.offer-form input,.offer-form textarea{width:100%;min-height:46px;padding:11px 12px;border:1px solid #cbd2dc;border-radius:9px;font:16px Arial;color:#142033}
+.offer-form textarea{min-height:86px;resize:vertical}
+.offer-form .offer-close{float:right;min-height:38px;padding:0 12px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;font-weight:700}
+.offer-form .offer-submit{min-height:48px;padding:0 18px;border:0;border-radius:9px;background:#061b33;color:#fff;font-weight:800}
+.offer-form .offer-submit:disabled{opacity:.6}
+.offer-form .offer-feedback{min-height:22px;margin:10px 0 0;color:#475467;font-size:14px}
+.offer-form .offer-note{font-size:12px;line-height:1.45;color:#667085}
+.offer-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 </style>
 <style>
 #ocgMenuToggle{display:none}
@@ -647,7 +664,7 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
 
     <article class="policy light" id="privacy">
       <h2>Privacy Policy</h2>
-      <p>OCG Marketplace does not sell customer personal information. Information provided for an order is used only to process payment, fulfill shipping, communicate about the order, prevent fraud and provide customer support.</p>
+      <p>OCG Marketplace does not sell customer personal information. Information provided for an order or price offer is used only to process payment, fulfill shipping, respond to the offer, prevent fraud and provide customer support.</p>
       <p>Payment information is handled by the payment provider used at checkout. OCG does not directly store full payment-card details on this website.</p>
     </article>
 
@@ -697,6 +714,26 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
   <div class="footer-bottom">© 2026 OCG Marketplace • ocgcustomslab.com</div>
 </footer>
 
+<dialog class="offer-dialog" id="offerDialog" aria-labelledby="offerHeading">
+  <form class="offer-form" id="offerForm">
+    <button class="offer-close" type="button" id="closeOffer">Close</button>
+    <h2 id="offerHeading">Make an Offer</h2>
+    <p class="offer-subtitle" id="offerProductLabel"></p>
+    <label for="offerAmount">Your offer (USD) *</label>
+    <input id="offerAmount" name="offerAmount" type="number" min="0.01" step="0.01" required inputmode="decimal">
+    <label for="offerName">Your name *</label>
+    <input id="offerName" name="offerName" type="text" maxlength="100" autocomplete="name" required>
+    <label for="offerEmail">Email address *</label>
+    <input id="offerEmail" name="offerEmail" type="email" maxlength="254" autocomplete="email" required>
+    <label for="offerMessage">Message (optional)</label>
+    <textarea id="offerMessage" name="offerMessage" maxlength="1000" placeholder="Add a note for OCG"></textarea>
+    <label class="offer-honeypot" aria-hidden="true">Leave this field empty<input id="offerWebsite" name="website" type="text" tabindex="-1" autocomplete="off"></label>
+    <p class="offer-note">Sending an offer does not reserve the item or complete a purchase. OCG will review it and contact you by email.</p>
+    <button class="offer-submit" id="submitOffer" type="submit">Send Offer</button>
+    <p class="offer-feedback" id="offerFeedback" role="status" aria-live="polite"></p>
+  </form>
+</dialog>
+
 <script src="products.js"></script>
 <script>
 const products = Array.isArray(window.OCG_PRODUCTS) ? window.OCG_PRODUCTS : [];
@@ -718,6 +755,11 @@ function slug(s){
   return s.toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
 }
 function money(v){ return "$" + Number(v||0).toFixed(2); }
+
+function makeOfferButton(p){
+  if(Number(p.price) <= 0) return "";
+  return `<div class="offer-actions"><button type="button" data-make-offer="${p.id}">Make an Offer</button></div>`;
+}
 
 function productCard(p){
   const generalTax =
@@ -816,7 +858,8 @@ function productCard(p){
 
 <div class="paypal-area">
   ${pay}
-</div>  
+</div>
+${makeOfferButton(p)}
 
   <div class="product-benefits">
     <div>
@@ -1777,6 +1820,79 @@ document.head.appendChild(mobileProductFix);
   renderCart();
 })();
 </script>   
+<script>
+(() => {
+  const dialog = document.getElementById("offerDialog");
+  const form = document.getElementById("offerForm");
+  const feedback = document.getElementById("offerFeedback");
+  const submit = document.getElementById("submitOffer");
+  let selectedProduct = null;
+  const money = value => "$" + Number(value || 0).toFixed(2);
+
+  document.addEventListener("click", event => {
+    const trigger = event.target.closest("[data-make-offer]");
+    if (trigger) {
+      selectedProduct = products.find(item => String(item.id) === String(trigger.dataset.makeOffer));
+      if (!selectedProduct) return;
+      form.reset();
+      feedback.textContent = "";
+      submit.disabled = false;
+      submit.textContent = "Send Offer";
+      document.getElementById("offerProductLabel").textContent =
+        `${selectedProduct.title} — listed at ${money(selectedProduct.price)} USD. Enter an offer below the listed price.`;
+      const amount = document.getElementById("offerAmount");
+      amount.max = (Number(selectedProduct.price) - 0.01).toFixed(2);
+      dialog.showModal();
+      amount.focus();
+      return;
+    }
+    if (event.target.id === "closeOffer") dialog.close();
+  });
+
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selectedProduct) return;
+    const offerPrice = Number(document.getElementById("offerAmount").value);
+    if (!Number.isFinite(offerPrice) || offerPrice <= 0 || offerPrice >= Number(selectedProduct.price)) {
+      feedback.textContent = "Please enter an offer below the listed price.";
+      return;
+    }
+
+    submit.disabled = true;
+    submit.textContent = "Sending…";
+    feedback.textContent = "";
+    try {
+      const response = await fetch("/catalog-api/offers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: String(selectedProduct.id),
+          productTitle: selectedProduct.title,
+          listedPrice: Number(selectedProduct.price),
+          offerPrice,
+          buyerName: document.getElementById("offerName").value.trim(),
+          buyerEmail: document.getElementById("offerEmail").value.trim(),
+          message: document.getElementById("offerMessage").value.trim(),
+          website: document.getElementById("offerWebsite").value
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Your offer could not be sent. Please try again.");
+      form.reset();
+      feedback.textContent = "Offer sent. OCG will review it and contact you by email. The item is not reserved.";
+      submit.textContent = "Offer Sent";
+    } catch (error) {
+      feedback.textContent = error.message;
+      submit.disabled = false;
+      submit.textContent = "Send Offer";
+    }
+  });
+})();
+</script>
 </body>
 </html>
 

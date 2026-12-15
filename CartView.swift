@@ -73,16 +73,14 @@ struct CartView: View {
                                         get: { store.cart[line.product.id] ?? line.quantity },
                                         set: { store.setCartQuantity($0, for: line.product.id) }
                                     ), in: 1...99)
-                                    Text("Listed shipping: \((line.product.shipping * Double(line.quantity)).formatted(.currency(code: "USD")))")
-                                        .font(.caption).foregroundStyle(.secondary)
                                 }.padding(.vertical, 4)
                             }
                         }
                         Section("Estimated total") {
                             LabeledContent("Items", value: store.cartSubtotal.formatted(.currency(code: "USD")))
-                            LabeledContent("Listed shipping", value: shippingEstimate.formatted(.currency(code: "USD")))
+                            LabeledContent("Package shipping", value: shippingEstimate.formatted(.currency(code: "USD")))
                             LabeledContent("Before tax", value: (store.cartSubtotal + shippingEstimate).formatted(.currency(code: "USD")))
-                            Text("Enter your shipping address to calculate any applicable tax. Your exact total appears before you pay.")
+                            Text("Shipping uses one base fee for the package, plus $0.50 for each additional item. Enter your address to calculate any applicable tax. Your exact total appears before you pay.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         Section("Payment") {
@@ -125,7 +123,10 @@ struct CartView: View {
     }
 
     private var shippingEstimate: Double {
-        store.cartLines.reduce(0) { $0 + $1.product.shipping * Double($1.quantity) }
+        let totalQuantity = store.cartLines.reduce(0) { $0 + $1.quantity }
+        guard totalQuantity > 0 else { return 0 }
+        let baseShipping = store.cartLines.map { $0.product.shipping }.max() ?? 0
+        return baseShipping + Double(max(0, totalQuantity - 1)) * 0.50
     }
 
     @MainActor
