@@ -12,6 +12,10 @@ migrations_dir = "migrations"
 binding = "IMAGES"
 bucket_name = "ocg-catalog-images"
 
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["offers@mail.ocgcustomslab.com"]
+
 [[routes]]
 pattern = "ocgcustomslab.com/catalog.json"
 zone_name = "ocgcustomslab.com"
