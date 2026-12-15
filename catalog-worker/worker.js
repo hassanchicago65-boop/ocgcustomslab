@@ -119,6 +119,41 @@ const result = await env.DB.prepare("UPDATE products SET category=?,title=?,subt
   return response({ product: rowToProduct(row) }, id ? 200 : 201, headers);
 }
 
+async function sendOfferAlert(env, offer) {
+  const recipient = String(env.OFFER_ALERT_EMAIL || "").trim();
+  if (!recipient || !env.EMAIL?.send) return false;
+
+  const title = String(offer.title || "").replaceAll(String.fromCharCode(13), " ").replaceAll(String.fromCharCode(10), " ").trim();
+  const amount = Number(offer.offerPrice).toFixed(2);
+  const text = [
+    "A buyer submitted an offer on OCG Marketplace.",
+    "",
+    "Item: " + title,
+    "Listed price: $" + Number(offer.listedPrice).toFixed(2),
+    "Offer: $" + amount,
+    "Buyer: " + offer.buyerName,
+    "Buyer email: " + offer.buyerEmail,
+    "Message: " + (offer.message || "(No message)"),
+    "",
+    "Review and accept or decline the offer:",
+    "https://ocgcustomslab.com/admin.html"
+  ].join("\n");
+
+  try {
+    await env.EMAIL.send({
+      to: recipient,
+      from: "offers@mail.ocgcustomslab.com",
+      replyTo: offer.buyerEmail,
+      subject: "New offer: $" + amount + " for " + title,
+      text
+    });
+    return true;
+  } catch (error) {
+    console.error("Offer email notification failed.", error);
+    return false;
+  }
+}
+
 async function submitOffer(request, env, headers) {
   if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
     return response({ error: "Offer requests must be submitted from the OCG website." }, 403, headers);
@@ -173,7 +208,10 @@ async function submitOffer(request, env, headers) {
   await env.DB.prepare(
     "INSERT INTO offers (id,product_id,product_title,listed_price,offer_price,buyer_name,buyer_email,message,ip_hash) VALUES (?,?,?,?,?,?,?,?,?)"
   ).bind(offerId, productId, title, currentPrice, offerPrice, buyerName, buyerEmail, message, ipHash).run();
-  return response({ submitted: true, offerId }, 201, headers);
+  const notificationSent = await sendOfferAlert(env, {
+    title, listedPrice: currentPrice, offerPrice, buyerName, buyerEmail, message
+  });
+  return response({ submitted: true, offerId, notificationSent }, 201, headers);
 }
 
 async function listOffers(request, env, headers) {
