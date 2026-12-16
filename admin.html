@@ -187,7 +187,7 @@
           let images=editing?products.find(p=>p.id===editing).images:[];
           const files=[...$("photos").files];
           if(files.length){ if(files.length>5)throw new Error("Choose no more than 5 photos."); const data=new FormData(); files.forEach(file=>data.append("photos",file)); images=(await request("/images",{method:"POST",body:data})).images; }
-          const payload={category:$("category").value,title:$("title").value.trim(),subtitle:$("description").value.trim(),images,price:Number($("price").value),shipping:Number($("shipping").value),stripeTaxCode:$("stripeTaxCode").value.trim(),quantity:quantity===""?null:Number(quantity),stripeUrl:"",paypalCartId:$("paypalCartId").value.trim(),paypal:$("paypal").value.trim(),status:$("status").value};
+          const payload={category:$("category").value,title:$("title").value.trim(),subtitle:$("description").value.trim(),images,price:Number($("price").value),shipping:Number($("shipping").value),stripeTaxCode:$("stripeTaxCode").value.trim(),quantity:$('quantity').value===""?null:Number($('quantity').value),stripeUrl:"",paypalCartId:$("paypalCartId").value.trim(),paypal:$("paypal").value.trim(),status:$("status").value};
           
           
           const path=editing?`/admin/products/${encodeURIComponent(editing)}`:"/admin/products";
