@@ -606,6 +606,7 @@ async function recordNativePayment(request, env, headers) {
 const AUTH_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS customer_auth_codes (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS customer_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS customer_accounts (email TEXT PRIMARY KEY, created_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS idx_customer_sessions_email ON customer_sessions(email)"
 ];
 let authSchemaReady;
@@ -656,6 +657,29 @@ async function authRequestCode(request, env, headers) {
   }catch(error){console.error("Customer sign-in email failed.",error);return response({error:"We could not send your code. Please try again later."},502,headers);}
   return response({sent:true},200,headers);
 }
+async function sendCustomerSignupAlert(env,email){
+  const recipient=String(env.OFFER_ALERT_EMAIL||"").trim();
+  if(!recipient||!env.EMAIL?.send)return false;
+  try{
+    await env.EMAIL.send({
+      to:recipient,
+      from:"offers@mail.ocgcustomslab.com",
+      subject:"New customer account on OCG Marketplace",
+      text:[
+        "A new customer verified their email and created an OCG Marketplace account.",
+        "",
+        "Customer email: "+email,
+        "",
+        "No order has been placed. The customer can sign in at:",
+        "https://ocgcustomslab.com/account.html"
+      ].join("\n")
+    });
+    return true;
+  }catch(error){
+    console.error("Customer account notification failed.",error);
+    return false;
+  }
+}
 async function authVerifyCode(request,env,headers){
   const badOrigin=await requireSiteOrigin(request,env,headers);if(badOrigin)return badOrigin;
   let input;try{input=await request.json();}catch{return response({error:"Enter the email and six-digit code."},400,headers);}
@@ -672,10 +696,12 @@ async function authVerifyCode(request,env,headers){
   }
   const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,"0")).join("");
   const expires=Date.now()+30*24*60*60_000;
+  const accountInsert=await env.DB.prepare("INSERT OR IGNORE INTO customer_accounts(email,created_at) VALUES(?,?)").bind(email,Date.now()).run();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM customer_auth_codes WHERE email=?").bind(email),
     env.DB.prepare("INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256Hex(token),email,expires,Date.now())
   ]);
+  if(Number(accountInsert.meta?.changes||0)>0)await sendCustomerSignupAlert(env,email);
   return response({signedIn:true,email},200,{...headers,"Set-Cookie":authCookie(token,30*24*60*60)});
 }
 async function authMe(request,env,headers){
