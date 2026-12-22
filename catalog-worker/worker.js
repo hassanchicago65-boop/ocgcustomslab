@@ -156,6 +156,54 @@ async function sendOfferAlert(env, offer) {
   }
 }
 
+
+async function submitContactMessage(request, env, headers) {
+  if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
+    return response({ error: "Messages must be sent from the OCG website." }, 403, headers);
+  }
+  let input;
+  try { input = await request.json(); }
+  catch { return response({ error: "Message information is invalid." }, 400, headers); }
+  if (typeof input?.website === "string" && input.website.trim()) {
+    return response({ submitted: true }, 201, headers);
+  }
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  const message = typeof input?.message === "string" ? input.message.trim() : "";
+  if (!name || name.length > 100 || !email || email.length > 254 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      message.length < 3 || message.length > 2000) {
+    return response({ error: "Enter your name, a valid email address, and a message up to 2,000 characters." }, 400, headers);
+  }
+  const recipient = String(env.OFFER_ALERT_EMAIL || "").trim();
+  if (!recipient || !env.EMAIL?.send) {
+    return response({ error: "Messaging is temporarily unavailable. Please email ocgcustomslab@gmail.com." }, 503, headers);
+  }
+  const safeName = name.replace(/[\\r\\n]+/g, " ");
+  try {
+    await env.EMAIL.send({
+      to: recipient,
+      from: "offers@mail.ocgcustomslab.com",
+      subject: "Website message from " + safeName,
+      text: [
+        "A customer sent a message from the OCG Marketplace website chat.",
+        "",
+        "Name: " + safeName,
+        "Email: " + email,
+        "",
+        "Message:",
+        message,
+        "",
+        "Reply directly to the customer at: " + email
+      ].join("\\n")
+    });
+  } catch (error) {
+    console.error("Website chat message email failed.", error);
+    return response({ error: "Your message could not be delivered. Please email ocgcustomslab@gmail.com." }, 502, headers);
+  }
+  return response({ submitted: true }, 201, headers);
+}
+
 async function submitOffer(request, env, headers) {
   if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
     return response({ error: "Offer requests must be submitted from the OCG website." }, 403, headers);
@@ -577,7 +625,7 @@ export default {
     }
 
     if (url.pathname === "/catalog-api/images" && request.method === "POST") return uploadImages(request, env, headers);
-    if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);
+    if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);\n    if (url.pathname === "/catalog-api/contact" && request.method === "POST") return submitContactMessage(request, env, headers);
     const publicOfferMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)$/);
     if (publicOfferMatch && request.method === "GET") return getPublicOffer(publicOfferMatch[1], env, headers);
     const offerCheckoutMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)\/checkout$/);
