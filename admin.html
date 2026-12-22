@@ -152,9 +152,10 @@
         const row=button.closest("[data-offer-id]"); if(!row)return;
         const offer=offers.find(item=>item.id===row.dataset.offerId); if(!offer)return;
         button.disabled=true;
+        let result={buyerNotified:false};
         try {
           if(offer.status!=="Accepted"){
-            const result=await request("/admin/offers/"+encodeURIComponent(offer.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"Accepted"})});
+            result=await request("/admin/offers/"+encodeURIComponent(offer.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"Accepted"})});
             offer.status="Accepted";
             renderOffers();
           }
