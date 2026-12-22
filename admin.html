@@ -69,7 +69,7 @@
     </section>
 
     <section id="offersPanel" class="panel hidden">
-      <div class="toprow"><div><h2 style="margin:0">Buyer offers</h2><p class="hint">Accept an offer. The buyer can pay from their saved offer link.</p></div><button id="reloadOffers">Refresh offers</button></div>
+      <div class="toprow"><div><h2 style="margin:0">Buyer offers</h2><p class="hint">Accept an offer to email the buyer a secure checkout link.</p></div><button id="reloadOffers">Refresh offers</button></div>
       <div id="offerList" style="margin-top:14px"></div>
     </section>
   </main>
@@ -118,7 +118,7 @@
         root.innerHTML=offers.map(offer=>{
           const title=escapeHTML(offer.product_title);
           const date=offer.created_at ? new Date(`${offer.created_at.replace(" ","T")}Z`).toLocaleString() : "";
-          return `<article class="offer-row" data-offer-id="${escapeHTML(offer.id)}"><div><b>${title}</b><p><strong>Offer: $${Number(offer.offer_price).toFixed(2)}</strong> · Listed: $${Number(offer.listed_price).toFixed(2)}</p><p class="offer-meta">${escapeHTML(offer.buyer_name)} · Offer code: ${escapeHTML(offer.id)}${date?` · ${escapeHTML(date)}`:""}</p>${offer.message?`<p class="offer-message">${escapeHTML(offer.message)}</p>`:""}</div><div class="offer-tools"><button type="button" data-action="accept-offer" title="Accept this offer so the buyer can pay from their offer link">${offer.status==="Accepted"?"Accepted":"Accept offer"}</button><select aria-label="Offer status" data-offer-status><option${offer.status==="Pending"?" selected":""}>Pending</option><option${offer.status==="Contacted"?" selected":""}>Contacted</option><option${offer.status==="Accepted"?" selected":""}>Accepted</option><option${offer.status==="Declined"?" selected":""}>Declined</option><option${offer.status==="Closed"?" selected":""}>Closed</option></select></div></article>`;
+          return `<article class="offer-row" data-offer-id="${escapeHTML(offer.id)}"><div><b>${title}</b><p><strong>Offer: $${Number(offer.offer_price).toFixed(2)}</strong> · Listed: $${Number(offer.listed_price).toFixed(2)}</p><p class="offer-meta">${escapeHTML(offer.buyer_name)} · ${escapeHTML(offer.buyer_email || "No email")} · Offer code: ${escapeHTML(offer.id)}${date?` · ${escapeHTML(date)}`:""}</p>${offer.message?`<p class="offer-message">${escapeHTML(offer.message)}</p>`:""}</div><div class="offer-tools"><button type="button" data-action="accept-offer" title="Accept this offer so the buyer can pay from their offer link">${offer.status==="Accepted"?"Accepted":"Accept offer"}</button><select aria-label="Offer status" data-offer-status><option${offer.status==="Pending"?" selected":""}>Pending</option><option${offer.status==="Contacted"?" selected":""}>Contacted</option><option${offer.status==="Accepted"?" selected":""}>Accepted</option><option${offer.status==="Declined"?" selected":""}>Declined</option><option${offer.status==="Closed"?" selected":""}>Closed</option></select></div></article>`;
         }).join("");
       }
       function escapeHTML(value) { return String(value ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -154,11 +154,11 @@
         button.disabled=true;
         try {
           if(offer.status!=="Accepted"){
-            await request("/admin/offers/"+encodeURIComponent(offer.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"Accepted"})});
+            const result=await request("/admin/offers/"+encodeURIComponent(offer.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"Accepted"})});
             offer.status="Accepted";
             renderOffers();
           }
-          message("Offer accepted. The buyer can now check their saved offer link and pay securely through Stripe.","ok");
+          message(offer.buyer_email ? (result?.buyerNotified ? "Offer accepted. A secure checkout link was emailed to the buyer." : "Offer accepted, but the email could not be sent. Please contact the buyer.") : "Offer accepted, but this offer has no buyer email address.","ok");
         } catch(error) { message(error.message,"error"); }
         finally { button.disabled=false; }
       });
