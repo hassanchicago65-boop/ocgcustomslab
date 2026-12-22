@@ -1951,6 +1951,71 @@ document.head.appendChild(mobileProductFix);
   }
 })();
 </script>
+
+<script>
+(() => {
+  const styles = document.createElement("style");
+  styles.textContent = `
+    #ocgChatLauncher{position:fixed;right:22px;bottom:88px;z-index:9998;background:#061b33;color:#fff;border:0;border-radius:999px;padding:14px 19px;box-shadow:0 8px 24px #061b3340;font:700 15px Arial;cursor:pointer}
+    #ocgChatPanel{position:fixed;right:22px;bottom:148px;z-index:10001;width:min(370px,calc(100vw - 28px));max-height:calc(100dvh - 180px);overflow:auto;background:#fff;border:1px solid #e1e6ed;border-radius:18px;box-shadow:0 18px 54px #061b3330;padding:20px;color:#142033}
+    #ocgChatPanel[hidden]{display:none}
+    #ocgChatPanel h2{margin:0;font-size:20px;color:#061b33}
+    #ocgChatPanel p{color:#667085;line-height:1.5;margin:7px 0 15px;font-size:14px}
+    #ocgChatPanel label{display:block;margin:12px 0 6px;font-size:13px;font-weight:700}
+    #ocgChatPanel input,#ocgChatPanel textarea{width:100%;border:1px solid #cbd3de;border-radius:9px;padding:11px 12px;font:15px Arial;color:#142033}
+    #ocgChatPanel textarea{min-height:112px;resize:vertical}
+    #ocgChatPanel .ocg-chat-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    #ocgChatPanel .ocg-chat-close{border:0;background:#f1f3f6;border-radius:50%;width:36px;height:36px;font-size:21px;cursor:pointer;color:#142033}
+    #ocgChatPanel .ocg-chat-send{width:100%;margin-top:14px;border:0;border-radius:9px;background:#061b33;color:#fff;min-height:46px;font-size:15px;font-weight:700;cursor:pointer}
+    #ocgChatPanel .ocg-chat-send:disabled{opacity:.6}
+    #ocgChatStatus{min-height:20px;margin:10px 0 0!important;color:#12623d!important}
+    #ocgChatPanel .ocg-chat-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+    @media(max-width:520px){#ocgChatLauncher{right:14px;bottom:78px}#ocgChatPanel{right:14px;bottom:136px}}
+  `;
+  document.head.append(styles);
+  const launcher=document.createElement("button");
+  launcher.id="ocgChatLauncher";
+  launcher.type="button";
+  launcher.setAttribute("aria-haspopup","dialog");
+  launcher.setAttribute("aria-controls","ocgChatPanel");
+  launcher.textContent="💬  Chat with OCG";
+  const panel=document.createElement("section");
+  panel.id="ocgChatPanel";
+  panel.hidden=true;
+  panel.setAttribute("role","dialog");
+  panel.setAttribute("aria-modal","false");
+  panel.setAttribute("aria-labelledby","ocgChatTitle");
+  panel.innerHTML=`
+    <div class="ocg-chat-head"><h2 id="ocgChatTitle">How can we help?</h2><button class="ocg-chat-close" type="button" aria-label="Close chat">×</button></div>
+    <p>Send OCG a message. We’ll reply to your email—no account needed.</p>
+    <form id="ocgChatForm">
+      <label for="ocgChatName">Your name</label><input id="ocgChatName" name="name" autocomplete="name" maxlength="100" required>
+      <label for="ocgChatEmail">Email address</label><input id="ocgChatEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="ocgChatMessage">Your message</label><textarea id="ocgChatMessage" name="message" maxlength="2000" required></textarea>
+      <div class="ocg-chat-trap" aria-hidden="true"><label for="ocgChatWebsite">Website</label><input id="ocgChatWebsite" name="website" tabindex="-1" autocomplete="off"></div>
+      <button class="ocg-chat-send" type="submit">Send message</button>
+      <p id="ocgChatStatus" role="status" aria-live="polite"></p>
+    </form>`;
+  document.body.append(launcher,panel);
+  const form=panel.querySelector("form"), close=panel.querySelector(".ocg-chat-close");
+  launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;if(!panel.hidden)panel.querySelector("#ocgChatName").focus();});
+  close.addEventListener("click",()=>{panel.hidden=true;launcher.focus();});
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const submit=form.querySelector("button[type=submit]"), status=panel.querySelector("#ocgChatStatus");
+    submit.disabled=true;submit.textContent="Sending…";status.textContent="";
+    try{
+      const res=await fetch("/catalog-api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        name:form.name.value.trim(),email:form.email.value.trim(),message:form.message.value.trim(),website:form.website.value
+      })});
+      const data=await res.json();
+      if(!res.ok)throw new Error(data.error||"Your message could not be sent. Please try again.");
+      form.reset();status.textContent="Message sent. OCG will reply to your email.";
+    }catch(error){status.textContent=error.message;}
+    finally{submit.disabled=false;submit.textContent="Send message";}
+  });
+})();
+</script>
 </body>
 </html>
 
