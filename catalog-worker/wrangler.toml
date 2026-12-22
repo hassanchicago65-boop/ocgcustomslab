@@ -30,3 +30,4 @@ zone_name = "ocgcustomslab.com"
 
 [vars]
 ALLOWED_ORIGIN = "https://ocgcustomslab.com"
+OFFER_ALERT_EMAIL = "ocgcustomslab@gmail.com"
