@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071a34">
+<title>Customer Account | OCG Marketplace</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#12213a;background:#f4f6f9}*{box-sizing:border-box}body{margin:0;min-height:100vh}.top{background:#071a34;color:white;padding:17px max(20px,calc((100% - 1080px)/2));display:flex;justify-content:space-between;align-items:center}.brand{font-size:21px;font-weight:800;text-decoration:none;color:white}.top a:last-child{color:#fff;text-decoration:none;font-size:14px}.wrap{max-width:1080px;margin:38px auto;padding:0 20px;display:grid;grid-template-columns:1.1fr .9fr;gap:24px}.hero,.card{background:white;border:1px solid #e3e8ef;border-radius:20px;padding:30px;box-shadow:0 8px 28px #10213b0b}.hero{background:linear-gradient(145deg,#fff,#f7f9fc);display:flex;flex-direction:column;justify-content:center}.eyebrow{color:#97731a;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px}.hero h1{font-size:clamp(34px,5vw,52px);line-height:1.04;margin:12px 0;color:#071a34}.hero p{color:#59677b;font-size:17px;line-height:1.6}.hero ul{padding-left:20px;color:#35445a;line-height:1.9}.card h2{margin:0 0 8px;color:#071a34;font-size:25px}.muted{color:#69758a;line-height:1.5;margin:0 0 22px}.label{display:block;font-weight:700;font-size:14px;margin:14px 0 7px}.input{width:100%;padding:13px 14px;border:1px solid #cbd3df;border-radius:10px;font-size:16px}.input:focus{outline:3px solid #d9e6fb;border-color:#326dc0}.btn{display:inline-flex;justify-content:center;align-items:center;border:0;border-radius:10px;padding:13px 18px;background:#071a34;color:white;font-weight:700;font-size:15px;cursor:pointer;min-height:46px}.btn:disabled{opacity:.58;cursor:wait}.btn.secondary{background:white;border:1px solid #ccd4df;color:#14233b}.full{width:100%;margin-top:16px}.status{min-height:22px;margin:14px 0 0;color:#15603b;line-height:1.5}.status.error{color:#b42318}.small{font-size:12px;color:#68758a;line-height:1.5;margin-top:16px}.offer{border-top:1px solid #e7ebf1;padding:15px 0}.offer strong{display:block;color:#14233b;line-height:1.4}.offer span{display:block;margin-top:6px;color:#667085;font-size:14px}.pill{display:inline-block;margin-top:8px;border-radius:20px;background:#f1f4f8;padding:5px 10px;color:#34445c!important;font-size:12px!important;font-weight:700}.signed{display:none}.footer{text-align:center;color:#718096;font-size:13px;padding:25px}.back{color:#2262bd;text-decoration:none}
+@media(max-width:760px){.wrap{grid-template-columns:1fr;margin:18px auto;gap:15px}.hero,.card{padding:23px;border-radius:16px}.hero{order:2}.top{padding:15px 18px}}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="/">OCG Marketplace</a><a href="/">Back to shopping</a></header>
+<main class="wrap">
+<section class="hero"><span class="eyebrow">Your OCG account</span><h1>Keep your offers in one place.</h1><p>Sign in securely with a one-time code sent to your email. No password to remember.</p><ul><li>See your OCG offers and their status</li><li>Get a private, secure sign-in</li><li>Use the same email you use to make offers</li></ul></section>
+<section class="card" id="authCard">
+<div id="signedOut">
+<h2>Sign up or log in</h2><p class="muted">Enter your email and we’ll send you a six-digit sign-in code.</p>
+<form id="requestForm"><label class="label" for="email">Email address</label><input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="254" required><button class="btn full" id="requestBtn">Email me a code</button></form>
+<form id="verifyForm" hidden><label class="label" for="code">Six-digit code</label><input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button class="btn full" id="verifyBtn">Verify and sign in</button><button class="btn secondary full" type="button" id="changeEmail">Use a different email</button></form>
+<p class="status" id="authStatus" role="status" aria-live="polite"></p>
+<p class="small">The code expires in 10 minutes. OCG will never ask you to share it. By signing in, you agree to use your account for OCG Marketplace purchases and offers.</p>
+</div>
+<div class="signed" id="signedIn">
+<h2>Your account</h2><p class="muted">Signed in as <strong id="accountEmail"></strong></p>
+<h3>Your offers</h3><div id="offersList"><p class="muted">Loading offers…</p></div>
+<button class="btn secondary" id="logout">Sign out</button><p class="status" id="accountStatus" role="status"></p>
+</div>
+</section></main><footer class="footer">Secure customer sign-in · <a class="back" href="/">OCG Marketplace</a></footer>
+<script>
+(()=>{const requestForm=document.getElementById("requestForm"),verifyForm=document.getElementById("verifyForm"),status=document.getElementById("authStatus");let email="";
+async function call(path,method="GET",body){const r=await fetch("/catalog-api/auth/"+path,{method,credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||"Please try again.");return d}
+function showSignedIn(data){document.getElementById("signedOut").style.display="none";document.getElementById("signedIn").style.display="block";document.getElementById("accountEmail").textContent=data.email;loadOffers()}
+async function loadOffers(){const box=document.getElementById("offersList");try{const d=await call("offers");box.innerHTML=d.offers.length?d.offers.map(o=>'<div class="offer"><strong>'+esc(o.product_title)+'</strong><span>Offer $'+Number(o.offer_price).toFixed(2)+' · listed $'+Number(o.listed_price).toFixed(2)+'</span><span class="pill">'+esc(o.status)+'</span></div>').join(""):'<p class="muted">No offers yet. Your offers will appear here when you make one using this email.</p>'}catch(e){box.textContent=e.message}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+requestForm.addEventListener("submit",async e=>{e.preventDefault();email=document.getElementById("email").value.trim().toLowerCase();const b=document.getElementById("requestBtn");b.disabled=true;b.textContent="Sending…";status.className="status";status.textContent="";try{await call("request-code","POST",{email});requestForm.hidden=true;verifyForm.hidden=false;status.textContent="Code sent. Check your inbox and spam folder.";document.getElementById("code").focus()}catch(err){status.className="status error";status.textContent=err.message}finally{b.disabled=false;b.textContent="Email me a code"}});
+verifyForm.addEventListener("submit",async e=>{e.preventDefault();const b=document.getElementById("verifyBtn");b.disabled=true;b.textContent="Verifying…";status.className="status";status.textContent="";try{const d=await call("verify-code","POST",{email,code:document.getElementById("code").value.trim()});showSignedIn(d)}catch(err){status.className="status error";status.textContent=err.message}finally{b.disabled=false;b.textContent="Verify and sign in"}});
+document.getElementById("changeEmail").onclick=()=>{verifyForm.hidden=true;requestForm.hidden=false;status.textContent=""};
+document.getElementById("logout").onclick=async()=>{try{await call("logout","POST",{});location.reload()}catch(e){document.getElementById("accountStatus").textContent=e.message}};
+(async()=>{try{const d=await call("me");if(d.signedIn)showSignedIn(d)}catch(e){}})();
+})();
+</script>
+</body></html>
