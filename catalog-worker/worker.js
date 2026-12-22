@@ -171,7 +171,7 @@ async function submitContactMessage(request, env, headers) {
   const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
   const message = typeof input?.message === "string" ? input.message.trim() : "";
   if (!name || name.length > 100 || !email || email.length > 254 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       message.length < 3 || message.length > 2000) {
     return response({ error: "Enter your name, a valid email address, and a message up to 2,000 characters." }, 400, headers);
   }
@@ -179,7 +179,7 @@ async function submitContactMessage(request, env, headers) {
   if (!recipient || !env.EMAIL?.send) {
     return response({ error: "Messaging is temporarily unavailable. Please email ocgcustomslab@gmail.com." }, 503, headers);
   }
-  const safeName = name.replace(/[\\r\\n]+/g, " ");
+  const safeName = name.replace(/[\r\n]+/g, " ");
   try {
     await env.EMAIL.send({
       to: recipient,
@@ -195,7 +195,7 @@ async function submitContactMessage(request, env, headers) {
         message,
         "",
         "Reply directly to the customer at: " + email
-      ].join("\\n")
+      ].join("\n")
     });
   } catch (error) {
     console.error("Website chat message email failed.", error);
