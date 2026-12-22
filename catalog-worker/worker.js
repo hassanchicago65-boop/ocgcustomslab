@@ -696,12 +696,12 @@ async function authVerifyCode(request,env,headers){
   }
   const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,"0")).join("");
   const expires=Date.now()+30*24*60*60_000;
-  const accountInsert=await env.DB.prepare("INSERT OR IGNORE INTO customer_accounts(email,created_at) VALUES(?,?)").bind(email,Date.now()).run();
-  await env.DB.batch([
+  const accountResults=await env.DB.batch([
     env.DB.prepare("DELETE FROM customer_auth_codes WHERE email=?").bind(email),
+    env.DB.prepare("INSERT OR IGNORE INTO customer_accounts(email,created_at) VALUES(?,?)").bind(email,Date.now()),
     env.DB.prepare("INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256Hex(token),email,expires,Date.now())
   ]);
-  if(Number(accountInsert.meta?.changes||0)>0)await sendCustomerSignupAlert(env,email);
+  if(Number(accountResults[1]?.meta?.changes||0)>0)await sendCustomerSignupAlert(env,email);
   return response({signedIn:true,email},200,{...headers,"Set-Cookie":authCookie(token,30*24*60*60)});
 }
 async function authMe(request,env,headers){
