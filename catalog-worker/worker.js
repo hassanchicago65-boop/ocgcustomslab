@@ -610,7 +610,9 @@ const AUTH_SCHEMA = [
 ];
 let authSchemaReady;
 async function ensureAuthSchema(env) {
-  if (!authSchemaReady) authSchemaReady = Promise.all(AUTH_SCHEMA.map(sql => env.DB.prepare(sql).run()));
+  if (!authSchemaReady) authSchemaReady = (async () => {
+    for (const sql of AUTH_SCHEMA) await env.DB.prepare(sql).run();
+  })();
   try { await authSchemaReady; } catch (error) { authSchemaReady = null; throw error; }
 }
 async function sha256Hex(value) {
