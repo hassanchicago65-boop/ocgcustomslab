@@ -727,10 +727,12 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
     <input id="offerAmount" name="offerAmount" type="number" min="0.01" step="0.01" required inputmode="decimal">
     <label for="offerName">Your name *</label>
     <input id="offerName" name="offerName" type="text" maxlength="100" autocomplete="name" required>
+    <label for="offerEmail">Email address *</label>
+    <input id="offerEmail" name="offerEmail" type="email" maxlength="254" autocomplete="email" required>
      <label for="offerMessage">Message (optional)</label>
     <textarea id="offerMessage" name="offerMessage" maxlength="1000" placeholder="Add a note for OCG"></textarea>
     <label class="offer-honeypot" aria-hidden="true">Leave this field empty<input id="offerWebsite" name="website" type="text" tabindex="-1" autocomplete="off"></label>
-    <p class="offer-note">No email is needed to make an offer. Save your private offer link so you can check whether OCG accepts it. If accepted, Stripe will collect your email and shipping address at checkout. Sending an offer does not reserve the item.</p>
+    <p class="offer-note">We’ll email you when OCG responds to your offer. If accepted, the email will include a secure Stripe checkout link. Your email is used only for offer updates and checkout. Sending an offer does not reserve the item.</p>
     <button class="offer-submit" id="submitOffer" type="submit">Send Offer</button>
     <p class="offer-feedback" id="offerFeedback" role="status" aria-live="polite"></p>
   </form>
@@ -1886,7 +1888,8 @@ document.head.appendChild(mobileProductFix);
           listedPrice: Number(selectedProduct.price),
           offerPrice,
           buyerName: document.getElementById("offerName").value.trim(),
-           message: document.getElementById("offerMessage").value.trim(),
+          buyerEmail: document.getElementById("offerEmail").value.trim(),
+          message: document.getElementById("offerMessage").value.trim(),
           website: document.getElementById("offerWebsite").value
         })
       });
@@ -1895,7 +1898,7 @@ document.head.appendChild(mobileProductFix);
       form.reset();
       const offerUrl = new URL("/", location.origin);
       offerUrl.searchParams.set("offer", result.offerId);
-      feedback.innerHTML = `Offer received. No payment has been made and the item is not reserved. <a href="${offerUrl.href}">Save this private offer link to check its status and pay if accepted.</a>`;
+      feedback.innerHTML = `Offer submitted. We’ll email you when OCG responds. No payment has been made and the item is not reserved. You can also <a href="${offerUrl.href}">save this private offer link</a>.`;
       submit.textContent = "Offer Sent";
     } catch (error) {
       feedback.textContent = error.message;
