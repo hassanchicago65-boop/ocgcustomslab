@@ -134,7 +134,7 @@ async function sendOfferAlert(env, offer) {
     "Listed price: $" + Number(offer.listedPrice).toFixed(2),
     "Offer: $" + amount,
     "Buyer: " + offer.buyerName,
-    "Buyer email: Not provided yet (checkout collects it after acceptance).",
+    "Buyer email: " + (offer.buyerEmail || "(not provided)"),
     "Message: " + (offer.message || "(No message)"),
     "",
     "Review and accept or decline the offer:",
@@ -171,14 +171,14 @@ async function submitOffer(request, env, headers) {
   const productId = typeof input?.productId === "string" ? input.productId.trim() : "";
   const productTitle = typeof input?.productTitle === "string" ? input.productTitle.trim() : "";
   const buyerName = typeof input?.buyerName === "string" ? input.buyerName.trim() : "";
-  const buyerEmail = "";
+  const buyerEmail = typeof input?.buyerEmail === "string" ? input.buyerEmail.trim().toLowerCase() : "";
   const message = typeof input?.message === "string" ? input.message.trim() : "";
   const listedPrice = Number(input?.listedPrice);
   const offerPrice = Number(input?.offerPrice);
   if (!productId || productId.length > 140 || !productTitle || productTitle.length > 180 ||
-      !buyerName || buyerName.length > 100 || message.length > 1000 || !Number.isFinite(listedPrice) ||
+      !buyerName || buyerName.length > 100 || !buyerEmail || buyerEmail.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail) || message.length > 1000 || !Number.isFinite(listedPrice) ||
       !Number.isFinite(offerPrice) || offerPrice <= 0 || offerPrice >= listedPrice) {
-    return response({ error: "Enter your name and an offer below the listed price." }, 400, headers);
+    return response({ error: "Enter your name, a valid email address, and an offer below the listed price." }, 400, headers);
   }
 
   let title = productTitle;
@@ -219,7 +219,7 @@ async function listOffers(request, env, headers) {
   if (!authorized(request, env)) return response({ error: "Sign in with your admin key again." }, 401, headers);
   try {
     const { results = [] } = await env.DB.prepare(
-      "SELECT id,product_id,product_title,listed_price,offer_price,buyer_name,message,status,created_at FROM offers ORDER BY created_at DESC LIMIT 300"
+      "SELECT id,product_id,product_title,listed_price,offer_price,buyer_name,buyer_email,message,status,created_at FROM offers ORDER BY created_at DESC LIMIT 300"
     ).all();
     return response({ offers: results }, 200, headers);
   } catch {
@@ -235,11 +235,41 @@ async function updateOffer(request, env, headers, id) {
   if (!["Pending", "Contacted", "Accepted", "Declined", "Closed"].includes(input?.status)) {
     return response({ error: "Choose a valid offer status." }, 400, headers);
   }
-  const result = await env.DB.prepare(
-    "UPDATE offers SET status=? WHERE id=?"
-  ).bind(input.status, id).run();
-  if (!result.meta?.changes) return response({ error: "This offer could not be found." }, 404, headers);
-  return response({ updated: true }, 200, headers);
+  const offer = await env.DB.prepare(
+    "SELECT id,product_title,offer_price,buyer_name,buyer_email,status FROM offers WHERE id=?"
+  ).bind(id).first();
+  if (!offer) return response({ error: "This offer could not be found." }, 404, headers);
+  await env.DB.prepare("UPDATE offers SET status=? WHERE id=?").bind(input.status, id).run();
+  let buyerNotified = false;
+  if (input.status === "Accepted" && offer.status !== "Accepted" && offer.buyer_email && env.EMAIL?.send) {
+    const checkoutLink = "https://ocgcustomslab.com/?offer=" + encodeURIComponent(id);
+    try {
+      await env.EMAIL.send({
+        to: offer.buyer_email,
+        from: "offers@mail.ocgcustomslab.com",
+        subject: "Your OCG Marketplace offer was accepted",
+        text: [
+          "Hello " + offer.buyer_name + ",",
+          "",
+          "OCG Marketplace accepted your offer of $" + Number(offer.offer_price).toFixed(2) + " for:",
+          offer.product_title,
+          "",
+          "To complete your purchase, open this secure checkout link:",
+          checkoutLink,
+          "",
+          "Stripe will collect your shipping address and payment securely. Your item is not reserved until checkout is completed.",
+          "",
+          "Thank you,",
+          "OCG Marketplace",
+          "https://ocgcustomslab.com/"
+        ].join("\\n")
+      });
+      buyerNotified = true;
+    } catch (error) {
+      console.error("Accepted offer email notification failed.", error);
+    }
+  }
+  return response({ updated: true, buyerNotified }, 200, headers);
 }
 
 
