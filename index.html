@@ -1956,8 +1956,8 @@ document.head.appendChild(mobileProductFix);
 (() => {
   const styles = document.createElement("style");
   styles.textContent = `
-    #ocgChatLauncher{position:fixed;right:22px;bottom:20px;z-index:9998;background:#061b33;color:#fff;border:0;border-radius:999px;padding:14px 19px;box-shadow:0 8px 24px #061b3340;font:700 15px Arial;cursor:pointer}
-    #ocgChatPanel{position:fixed;right:22px;bottom:84px;z-index:10001;width:min(370px,calc(100vw - 28px));max-height:calc(100dvh - 180px);overflow:auto;background:#fff;border:1px solid #e1e6ed;border-radius:18px;box-shadow:0 18px 54px #061b3330;padding:20px;color:#142033}
+    #ocgChatLauncher{position:static;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;z-index:31;background:#061b33;color:#fff;border:0;border-radius:9px;padding:10px 12px;font:700 13px Arial;cursor:pointer;white-space:nowrap}
+    #ocgChatPanel{position:fixed;right:22px;bottom:20px;z-index:10001;width:min(370px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto;background:#fff;border:1px solid #e1e6ed;border-radius:18px;box-shadow:0 18px 54px #061b3330;padding:20px;color:#142033}
     #ocgChatPanel[hidden]{display:none}
     #ocgChatPanel h2{margin:0;font-size:20px;color:#061b33}
     #ocgChatPanel p{color:#667085;line-height:1.5;margin:7px 0 15px;font-size:14px}
@@ -1970,7 +1970,7 @@ document.head.appendChild(mobileProductFix);
     #ocgChatPanel .ocg-chat-send:disabled{opacity:.6}
     #ocgChatStatus{min-height:20px;margin:10px 0 0!important;color:#12623d!important}
     #ocgChatPanel .ocg-chat-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
-    @media(max-width:520px){#ocgChatLauncher{right:14px;bottom:calc(16px + env(safe-area-inset-bottom))}#ocgChatPanel{right:14px;bottom:calc(78px + env(safe-area-inset-bottom))}}
+    @media(max-width:700px){#ocgChatLauncher{padding:9px 8px;font-size:12px}#ocgChatPanel{right:14px;bottom:calc(16px + env(safe-area-inset-bottom));max-height:calc(100dvh - 40px)}}
   `;
   document.head.append(styles);
   const launcher=document.createElement("button");
@@ -1978,7 +1978,8 @@ document.head.appendChild(mobileProductFix);
   launcher.type="button";
   launcher.setAttribute("aria-haspopup","dialog");
   launcher.setAttribute("aria-controls","ocgChatPanel");
-  launcher.textContent="💬  Chat with OCG";
+  launcher.innerHTML='<span class="ocg-chat-icon">💬</span><span class="ocg-chat-label"> Chat</span>';
+  launcher.setAttribute("aria-label","Chat with OCG");
   const panel=document.createElement("section");
   panel.id="ocgChatPanel";
   panel.hidden=true;
@@ -1996,7 +1997,10 @@ document.head.appendChild(mobileProductFix);
       <button class="ocg-chat-send" type="submit">Send message</button>
       <p id="ocgChatStatus" role="status" aria-live="polite"></p>
     </form>`;
-  document.body.append(launcher,panel);
+  const header=document.querySelector("header");
+  const cartButton=document.getElementById("ocgCartButton");
+  if(cartButton)header.insertBefore(launcher,cartButton);else header.append(launcher);
+  document.body.append(panel);
   const form=panel.querySelector("form"), close=panel.querySelector(".ocg-chat-close");
   launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;if(!panel.hidden)panel.querySelector("#ocgChatName").focus();});
   close.addEventListener("click",()=>{panel.hidden=true;launcher.focus();});
