@@ -728,7 +728,7 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
     <label for="offerMessage">Message (optional)</label>
     <textarea id="offerMessage" name="offerMessage" maxlength="1000" placeholder="Add a note for OCG"></textarea>
     <label class="offer-honeypot" aria-hidden="true">Leave this field empty<input id="offerWebsite" name="website" type="text" tabindex="-1" autocomplete="off"></label>
-    <p class="offer-note">Sending an offer does not reserve the item or complete a purchase. OCG will review it and contact you by email.</p>
+    <p class="offer-note">Your email is used only so OCG can respond to your offer. This form does not take payment. OCG will never ask for your password or full card details by email. Sending an offer does not reserve the item or complete a purchase.</p>
     <button class="offer-submit" id="submitOffer" type="submit">Send Offer</button>
     <p class="offer-feedback" id="offerFeedback" role="status" aria-live="polite"></p>
   </form>
@@ -1883,7 +1883,7 @@ document.head.appendChild(mobileProductFix);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Your offer could not be sent. Please try again.");
       form.reset();
-      feedback.textContent = result.notificationSent === false ? "Your offer was saved, but OCG could not be notified by email. Please contact OCG through the website." : "Offer sent. OCG will review it and contact you by email. The item is not reserved.";
+      feedback.textContent = result.notificationSent === false ? "Your offer was saved, but OCG could not be notified by email. Please contact OCG through the website." : "Offer received by OCG Marketplace. We’ll reply by email if we accept or need to discuss it. No payment has been made, and the item is not reserved.";
       submit.textContent = "Offer Sent";
     } catch (error) {
       feedback.textContent = error.message;
