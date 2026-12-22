@@ -625,7 +625,8 @@ export default {
     }
 
     if (url.pathname === "/catalog-api/images" && request.method === "POST") return uploadImages(request, env, headers);
-    if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);\n    if (url.pathname === "/catalog-api/contact" && request.method === "POST") return submitContactMessage(request, env, headers);
+    if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);
+    if (url.pathname === "/catalog-api/contact" && request.method === "POST") return submitContactMessage(request, env, headers);
     const publicOfferMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)$/);
     if (publicOfferMatch && request.method === "GET") return getPublicOffer(publicOfferMatch[1], env, headers);
     const offerCheckoutMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)\/checkout$/);
