@@ -723,14 +723,21 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
     <input id="offerAmount" name="offerAmount" type="number" min="0.01" step="0.01" required inputmode="decimal">
     <label for="offerName">Your name *</label>
     <input id="offerName" name="offerName" type="text" maxlength="100" autocomplete="name" required>
-    <label for="offerEmail">Email address *</label>
-    <input id="offerEmail" name="offerEmail" type="email" maxlength="254" autocomplete="email" required>
-    <label for="offerMessage">Message (optional)</label>
+     <label for="offerMessage">Message (optional)</label>
     <textarea id="offerMessage" name="offerMessage" maxlength="1000" placeholder="Add a note for OCG"></textarea>
     <label class="offer-honeypot" aria-hidden="true">Leave this field empty<input id="offerWebsite" name="website" type="text" tabindex="-1" autocomplete="off"></label>
-    <p class="offer-note">Your email is used only so OCG can respond to your offer. This form does not take payment. OCG will never ask for your password or full card details by email. Sending an offer does not reserve the item or complete a purchase.</p>
+    <p class="offer-note">No email is needed to make an offer. Save your private offer link so you can check whether OCG accepts it. If accepted, Stripe will collect your email and shipping address at checkout. Sending an offer does not reserve the item.</p>
     <button class="offer-submit" id="submitOffer" type="submit">Send Offer</button>
     <p class="offer-feedback" id="offerFeedback" role="status" aria-live="polite"></p>
+  </form>
+</dialog>
+
+<dialog class="offer-dialog" id="offerStatusDialog" aria-labelledby="offerStatusHeading">
+  <form class="offer-form" method="dialog">
+    <button class="offer-close" type="submit">Close</button>
+    <h2 id="offerStatusHeading">Your Offer</h2>
+    <p id="offerStatusMessage" class="offer-feedback" role="status" aria-live="polite">Checking offer…</p>
+    <button class="offer-submit" id="offerCheckoutButton" type="button" hidden>Continue to Secure Checkout</button>
   </form>
 </dialog>
 
@@ -758,7 +765,7 @@ function money(v){ return "$" + Number(v||0).toFixed(2); }
 
 function makeOfferButton(p){
   if(Number(p.price) <= 0) return "";
-  return ``;
+  return `<button class="make-offer-btn" type="button" data-make-offer="${p.id}">Make an Offer</button>`;
 }
 
 function productCard(p){
@@ -1875,15 +1882,16 @@ document.head.appendChild(mobileProductFix);
           listedPrice: Number(selectedProduct.price),
           offerPrice,
           buyerName: document.getElementById("offerName").value.trim(),
-          buyerEmail: document.getElementById("offerEmail").value.trim(),
-          message: document.getElementById("offerMessage").value.trim(),
+           message: document.getElementById("offerMessage").value.trim(),
           website: document.getElementById("offerWebsite").value
         })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Your offer could not be sent. Please try again.");
       form.reset();
-      feedback.textContent = result.notificationSent === false ? "Your offer was saved, but OCG could not be notified by email. Please contact OCG through the website." : "Offer received by OCG Marketplace. We’ll reply by email if we accept or need to discuss it. No payment has been made, and the item is not reserved.";
+      const offerUrl = new URL("/", location.origin);
+      offerUrl.searchParams.set("offer", result.offerId);
+      feedback.innerHTML = `Offer received. No payment has been made and the item is not reserved. <a href="${offerUrl.href}">Save this private offer link to check its status and pay if accepted.</a>`;
       submit.textContent = "Offer Sent";
     } catch (error) {
       feedback.textContent = error.message;
@@ -1891,6 +1899,49 @@ document.head.appendChild(mobileProductFix);
       submit.textContent = "Send Offer";
     }
   });
+  const statusDialog = document.getElementById("offerStatusDialog");
+  const statusMessage = document.getElementById("offerStatusMessage");
+  const checkoutButton = document.getElementById("offerCheckoutButton");
+  let statusTimer = null;
+  async function checkOfferStatus(offerId) {
+    try {
+      const response = await fetch("/catalog-api/offers/" + encodeURIComponent(offerId), {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load this offer.");
+      const offer = data.offer;
+      statusMessage.textContent = offer.status === "Accepted"
+        ? `OCG accepted your offer of ${money(offer.offer_price)} for ${offer.product_title}. Continue to Stripe checkout to complete the purchase.`
+        : offer.status === "Declined" || offer.status === "Closed"
+          ? `This offer is ${offer.status.toLowerCase()}. You can contact OCG if you have a question.`
+          : `Your offer of ${money(offer.offer_price)} for ${offer.product_title} is pending. This page checks for updates automatically.`;
+      checkoutButton.hidden = offer.status !== "Accepted";
+      if (offer.status !== "Pending" && statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+    } catch (error) {
+      statusMessage.textContent = error.message;
+    }
+  }
+  checkoutButton.addEventListener("click", async () => {
+    const offerId = new URLSearchParams(location.search).get("offer");
+    if (!offerId) return;
+    checkoutButton.disabled = true;
+    try {
+      const response = await fetch("/catalog-api/offers/" + encodeURIComponent(offerId) + "/checkout", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Checkout could not start.");
+      location.href = data.url;
+    } catch (error) {
+      statusMessage.textContent = error.message;
+      checkoutButton.disabled = false;
+    }
+  });
+  const offerIdInUrl = new URLSearchParams(location.search).get("offer");
+  if (offerIdInUrl) {
+    statusDialog.showModal();
+    checkOfferStatus(offerIdInUrl);
+    statusTimer = setInterval(() => checkOfferStatus(offerIdInUrl), 15000);
+  }
 })();
 </script>
 </body>
