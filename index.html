@@ -2006,7 +2006,7 @@ document.head.appendChild(mobileProductFix);
     submit.disabled=true;submit.textContent="Sending…";status.textContent="";
     try{
       const res=await fetch("/catalog-api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        name:form.name.value.trim(),email:form.email.value.trim(),message:form.message.value.trim(),website:form.website.value
+        name:form.elements.namedItem("name").value.trim(),email:form.elements.namedItem("email").value.trim(),message:form.elements.namedItem("message").value.trim(),website:form.elements.namedItem("website").value
       })});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Your message could not be sent. Please try again.");
