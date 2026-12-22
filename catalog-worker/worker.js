@@ -654,7 +654,12 @@ async function authRequestCode(request, env, headers) {
   if(!env.EMAIL?.send)return response({error:"Email verification is temporarily unavailable. Please try again later."},503,headers);
   try{
     await env.EMAIL.send({to:email,from:"offers@mail.ocgcustomslab.com",subject:"Your OCG sign-in code",text:"Your OCG Marketplace sign-in code is "+code+".\n\nIt expires in 10 minutes. OCG will never ask you to share this code. If you did not request it, you can ignore this email."});
-  }catch(error){console.error("Customer sign-in email failed.",error);return response({error:"We could not send your code. Please try again later."},502,headers);}
+  }catch(error){
+    const reason=String(error?.message||error?.code||error||"Unknown email sending error");
+    console.error("Customer sign-in email failed: "+JSON.stringify({name:String(error?.name||""),code:String(error?.code||""),message:reason}));
+    try{await env.DB.prepare("DELETE FROM customer_auth_codes WHERE email=? AND code_hash=?").bind(email,codeHash).run();}catch(cleanupError){console.error("Failed to clear unsent sign-in code: "+String(cleanupError?.message||cleanupError));}
+    return response({error:"We could not send your code. Please try again later."},502,headers);
+  }
   return response({sent:true},200,headers);
 }
 async function sendCustomerSignupAlert(env,email){
