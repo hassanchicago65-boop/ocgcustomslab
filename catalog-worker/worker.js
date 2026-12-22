@@ -134,7 +134,7 @@ async function sendOfferAlert(env, offer) {
     "Listed price: $" + Number(offer.listedPrice).toFixed(2),
     "Offer: $" + amount,
     "Buyer: " + offer.buyerName,
-    "Buyer email: " + offer.buyerEmail,
+    "Buyer email: Not provided yet (checkout collects it after acceptance).",
     "Message: " + (offer.message || "(No message)"),
     "",
     "Review and accept or decline the offer:",
@@ -145,7 +145,7 @@ async function sendOfferAlert(env, offer) {
     await env.EMAIL.send({
       to: recipient,
       from: "offers@mail.ocgcustomslab.com",
-      replyTo: offer.buyerEmail,
+     
       subject: "New offer: $" + amount + " for " + title,
       text
     });
@@ -171,15 +171,14 @@ async function submitOffer(request, env, headers) {
   const productId = typeof input?.productId === "string" ? input.productId.trim() : "";
   const productTitle = typeof input?.productTitle === "string" ? input.productTitle.trim() : "";
   const buyerName = typeof input?.buyerName === "string" ? input.buyerName.trim() : "";
-  const buyerEmail = typeof input?.buyerEmail === "string" ? input.buyerEmail.trim().toLowerCase() : "";
+  const buyerEmail = "";
   const message = typeof input?.message === "string" ? input.message.trim() : "";
   const listedPrice = Number(input?.listedPrice);
   const offerPrice = Number(input?.offerPrice);
   if (!productId || productId.length > 140 || !productTitle || productTitle.length > 180 ||
-      !buyerName || buyerName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail) ||
-      buyerEmail.length > 254 || message.length > 1000 || !Number.isFinite(listedPrice) ||
+      !buyerName || buyerName.length > 100 || message.length > 1000 || !Number.isFinite(listedPrice) ||
       !Number.isFinite(offerPrice) || offerPrice <= 0 || offerPrice >= listedPrice) {
-    return response({ error: "Enter your name, a valid email, and an offer below the listed price." }, 400, headers);
+    return response({ error: "Enter your name and an offer below the listed price." }, 400, headers);
   }
 
   let title = productTitle;
@@ -220,7 +219,7 @@ async function listOffers(request, env, headers) {
   if (!authorized(request, env)) return response({ error: "Sign in with your admin key again." }, 401, headers);
   try {
     const { results = [] } = await env.DB.prepare(
-      "SELECT id,product_id,product_title,listed_price,offer_price,buyer_name,buyer_email,message,status,created_at FROM offers ORDER BY created_at DESC LIMIT 300"
+      "SELECT id,product_id,product_title,listed_price,offer_price,buyer_name,message,status,created_at FROM offers ORDER BY created_at DESC LIMIT 300"
     ).all();
     return response({ offers: results }, 200, headers);
   } catch {
@@ -241,6 +240,58 @@ async function updateOffer(request, env, headers, id) {
   ).bind(input.status, id).run();
   if (!result.meta?.changes) return response({ error: "This offer could not be found." }, 404, headers);
   return response({ updated: true }, 200, headers);
+}
+
+
+async function getPublicOffer(id, env, headers) {
+  const offer = await env.DB.prepare(
+    "SELECT id,product_title,listed_price,offer_price,status FROM offers WHERE id=?"
+  ).bind(id).first();
+  if (!offer) return response({ error: "Offer not found. Open the saved offer link again." }, 404, headers);
+  return response({ offer }, 200, headers);
+}
+
+async function checkoutAcceptedOffer(id, env, headers) {
+  const secret = env.STRIPE_SECRET_KEY || env.STRIPE_SECRET;
+  if (!secret) return response({ error: "Checkout is temporarily unavailable." }, 503, headers);
+  const offer = await env.DB.prepare(
+    "SELECT product_id,product_title,offer_price,status FROM offers WHERE id=?"
+  ).bind(id).first();
+  if (!offer) return response({ error: "Offer not found." }, 404, headers);
+  if (offer.status !== "Accepted") return response({ error: "This offer has not been accepted yet." }, 409, headers);
+  const product = await env.DB.prepare(
+    "SELECT title,shipping,quantity,status,stripe_tax_code FROM products WHERE id=?"
+  ).bind(offer.product_id).first();
+  if (!product || product.status !== "For Sale") return response({ error: "This item is no longer available." }, 409, headers);
+  if (product.quantity != null && Number(product.quantity) < 1) return response({ error: "This item is out of stock." }, 409, headers);
+
+  const form = new URLSearchParams();
+  form.set("mode", "payment");
+  form.set("success_url", `https://ocgcustomslab.com/?offer_paid=${encodeURIComponent(id)}`);
+  form.set("cancel_url", `https://ocgcustomslab.com/?offer=${encodeURIComponent(id)}`);
+  form.set("automatic_tax[enabled]", "true");
+  form.set("shipping_address_collection[allowed_countries][0]", "US");
+  form.set("line_items[0][price_data][currency]", "usd");
+  form.set("line_items[0][price_data][unit_amount]", String(Math.round(Number(offer.offer_price) * 100)));
+  form.set("line_items[0][price_data][product_data][name]", product.title);
+  form.set("line_items[0][price_data][product_data][tax_code]", product.stripe_tax_code || "txcd_99999999");
+  form.set("line_items[0][quantity]", "1");
+  if (Number(product.shipping || 0) > 0) {
+    form.set("shipping_options[0][shipping_rate_data][type]", "fixed_amount");
+    form.set("shipping_options[0][shipping_rate_data][fixed_amount][amount]", String(Math.round(Number(product.shipping) * 100)));
+    form.set("shipping_options[0][shipping_rate_data][fixed_amount][currency]", "usd");
+    form.set("shipping_options[0][shipping_rate_data][display_name]", "Shipping");
+  }
+  form.set("metadata[offer_id]", id);
+
+  const stripe = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: form
+  });
+  const result = await stripe.json();
+  if (!stripe.ok || !result.url) return response({ error: result.error?.message || "Stripe checkout could not start." }, 502, headers);
+  return response({ url: result.url }, 200, headers);
 }
 
 async function createStripeCheckout(request, env, headers) {
@@ -497,6 +548,10 @@ export default {
 
     if (url.pathname === "/catalog-api/images" && request.method === "POST") return uploadImages(request, env, headers);
     if (url.pathname === "/catalog-api/offers" && request.method === "POST") return submitOffer(request, env, headers);
+    const publicOfferMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)$/);
+    if (publicOfferMatch && request.method === "GET") return getPublicOffer(publicOfferMatch[1], env, headers);
+    const offerCheckoutMatch = url.pathname.match(/^\/catalog-api\/offers\/([a-f0-9-]+)\/checkout$/);
+    if (offerCheckoutMatch && request.method === "POST") return checkoutAcceptedOffer(offerCheckoutMatch[1], env, headers);
     if (url.pathname === "/catalog-api/admin/offers" && request.method === "GET") return listOffers(request, env, headers);
     const offerMatch = url.pathname.match(/^\/catalog-api\/admin\/offers\/([a-f0-9-]+)$/);
     if (offerMatch && request.method === "PUT") return updateOffer(request, env, headers, offerMatch[1]);
