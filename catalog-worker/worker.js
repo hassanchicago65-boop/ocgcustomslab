@@ -601,6 +601,101 @@ async function recordNativePayment(request, env, headers) {
   if (!recordResponse.ok) return response({ error: record.error?.message || "The tax record is still processing." }, 502, headers);
   return response({ recorded: true, taxTransactionId: record.id }, 200, headers);
 }
+
+
+const AUTH_SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS customer_auth_codes (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS customer_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_customer_sessions_email ON customer_sessions(email)"
+];
+let authSchemaReady;
+async function ensureAuthSchema(env) {
+  if (!authSchemaReady) authSchemaReady = Promise.all(AUTH_SCHEMA.map(sql => env.DB.prepare(sql).run()));
+  try { await authSchemaReady; } catch (error) { authSchemaReady = null; throw error; }
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2,"0")).join("");
+}
+function randomCode() {
+  const bytes = crypto.getRandomValues(new Uint32Array(1));
+  return String(bytes[0] % 1000000).padStart(6,"0");
+}
+function authCookie(token, maxAge) {
+  return "ocg_customer_session=" + token + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
+}
+async function currentCustomer(request, env) {
+  const cookies = request.headers.get("Cookie") || "";
+  const match = cookies.match(/(?:^|;\s*)ocg_customer_session=([A-Za-z0-9_-]{40,60})(?:;|$)/);
+  if (!match) return null;
+  const hash = await sha256Hex(match[1]);
+  const row = await env.DB.prepare("SELECT email FROM customer_sessions WHERE token_hash=? AND expires_at>?").bind(hash, Date.now()).first();
+  return row ? { email: row.email } : null;
+}
+async function requireSiteOrigin(request, env, headers) {
+  if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) return response({error:"Please use the OCG website to continue."},403,headers);
+  return null;
+}
+async function authRequestCode(request, env, headers) {
+  const badOrigin=await requireSiteOrigin(request,env,headers); if(badOrigin)return badOrigin;
+  let input; try{input=await request.json();}catch{return response({error:"Enter a valid email address."},400,headers);}
+  const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
+  if(email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return response({error:"Enter a valid email address."},400,headers);
+  await ensureAuthSchema(env);
+  const now=Date.now();
+  const recent=await env.DB.prepare("SELECT created_at FROM customer_auth_codes WHERE email=?").bind(email).first();
+  if(recent&&now-Number(recent.created_at)<60_000)return response({error:"Please wait a minute before requesting another code."},429,headers);
+  const code=randomCode(), codeHash=await sha256Hex(email+":"+code);
+  await env.DB.prepare("INSERT INTO customer_auth_codes(email,code_hash,expires_at,attempts,created_at) VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=excluded.created_at")
+    .bind(email,codeHash,now+10*60_000,now).run();
+  if(!env.EMAIL?.send)return response({error:"Email verification is temporarily unavailable. Please try again later."},503,headers);
+  try{
+    await env.EMAIL.send({to:email,from:"offers@mail.ocgcustomslab.com",subject:"Your OCG sign-in code",text:"Your OCG Marketplace sign-in code is "+code+".\n\nIt expires in 10 minutes. OCG will never ask you to share this code. If you did not request it, you can ignore this email."});
+  }catch(error){console.error("Customer sign-in email failed.",error);return response({error:"We could not send your code. Please try again later."},502,headers);}
+  return response({sent:true},200,headers);
+}
+async function authVerifyCode(request,env,headers){
+  const badOrigin=await requireSiteOrigin(request,env,headers);if(badOrigin)return badOrigin;
+  let input;try{input=await request.json();}catch{return response({error:"Enter the email and six-digit code."},400,headers);}
+  const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
+  const code=typeof input?.code==="string"?input.code.trim():"";
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(code))return response({error:"Enter the email and six-digit code."},400,headers);
+  await ensureAuthSchema(env);
+  const row=await env.DB.prepare("SELECT code_hash,expires_at,attempts FROM customer_auth_codes WHERE email=?").bind(email).first();
+  if(!row||Number(row.expires_at)<Date.now()||Number(row.attempts)>=5)return response({error:"That code expired or is no longer valid. Request a new code."},400,headers);
+  const supplied=await sha256Hex(email+":"+code);
+  if(supplied!==row.code_hash){
+    await env.DB.prepare("UPDATE customer_auth_codes SET attempts=attempts+1 WHERE email=?").bind(email).run();
+    return response({error:"That code doesn’t match. Check the email and try again."},400,headers);
+  }
+  const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const expires=Date.now()+30*24*60*60_000;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM customer_auth_codes WHERE email=?").bind(email),
+    env.DB.prepare("INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256Hex(token),email,expires,Date.now())
+  ]);
+  return response({signedIn:true,email},200,{...headers,"Set-Cookie":authCookie(token,30*24*60*60)});
+}
+async function authMe(request,env,headers){
+  await ensureAuthSchema(env);
+  const customer=await currentCustomer(request,env);
+  return customer?response({signedIn:true,email:customer.email},200,headers):response({signedIn:false},200,headers);
+}
+async function authLogout(request,env,headers){
+  const badOrigin=await requireSiteOrigin(request,env,headers);if(badOrigin)return badOrigin;
+  await ensureAuthSchema(env);
+  const cookies=request.headers.get("Cookie")||"",match=cookies.match(/(?:^|;\s*)ocg_customer_session=([A-Za-z0-9_-]{40,60})(?:;|$)/);
+  if(match)await env.DB.prepare("DELETE FROM customer_sessions WHERE token_hash=?").bind(await sha256Hex(match[1])).run();
+  return response({signedOut:true},200,{...headers,"Set-Cookie":authCookie("",0)});
+}
+async function authOffers(request,env,headers){
+  await ensureAuthSchema(env);
+  const customer=await currentCustomer(request,env);
+  if(!customer)return response({error:"Please sign in to see your offers."},401,headers);
+  const {results=[]}=await env.DB.prepare("SELECT id,product_title,listed_price,offer_price,status,created_at FROM offers WHERE lower(buyer_email)=? ORDER BY created_at DESC LIMIT 100").bind(customer.email).all();
+  return response({offers:results},200,headers);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -645,6 +740,11 @@ export default {
     if (url.pathname === "/catalog-api/checkout/intent" && request.method === "POST") return createNativePaymentIntent(request, env, headers);
     if (url.pathname === "/catalog-api/checkout/complete" && request.method === "POST") return recordNativePayment(request, env, headers);
     if (url.pathname === "/catalog-api/checkout" && request.method === "POST") return createStripeCheckout(request, env, headers);
+    if (url.pathname === "/catalog-api/auth/request-code" && request.method === "POST") return authRequestCode(request, env, headers);
+    if (url.pathname === "/catalog-api/auth/verify-code" && request.method === "POST") return authVerifyCode(request, env, headers);
+    if (url.pathname === "/catalog-api/auth/me" && request.method === "GET") return authMe(request, env, headers);
+    if (url.pathname === "/catalog-api/auth/logout" && request.method === "POST") return authLogout(request, env, headers);
+    if (url.pathname === "/catalog-api/auth/offers" && request.method === "GET") return authOffers(request, env, headers);
     return response({ error: "Not found." }, 404, headers);
   }
 };
