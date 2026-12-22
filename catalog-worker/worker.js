@@ -176,7 +176,7 @@ async function submitOffer(request, env, headers) {
   const listedPrice = Number(input?.listedPrice);
   const offerPrice = Number(input?.offerPrice);
   if (!productId || productId.length > 140 || !productTitle || productTitle.length > 180 ||
-      !buyerName || buyerName.length > 100 || !buyerEmail || buyerEmail.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail) || message.length > 1000 || !Number.isFinite(listedPrice) ||
+      !buyerName || buyerName.length > 100 || !buyerEmail || buyerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail) || message.length > 1000 || !Number.isFinite(listedPrice) ||
       !Number.isFinite(offerPrice) || offerPrice <= 0 || offerPrice >= listedPrice) {
     return response({ error: "Enter your name, a valid email address, and an offer below the listed price." }, 400, headers);
   }
@@ -262,7 +262,7 @@ async function updateOffer(request, env, headers, id) {
           "Thank you,",
           "OCG Marketplace",
           "https://ocgcustomslab.com/"
-        ].join("\\n")
+        ].join("\n")
       });
       buyerNotified = true;
     } catch (error) {
