@@ -626,7 +626,7 @@ function authCookie(token, maxAge) {
 }
 async function currentCustomer(request, env) {
   const cookies = request.headers.get("Cookie") || "";
-  const match = cookies.match(/(?:^|;\s*)ocg_customer_session=([A-Za-z0-9_-]{40,60})(?:;|$)/);
+  const match = cookies.match(/(?:^|;\s*)ocg_customer_session=([a-f0-9]{64})(?:;|$)/);
   if (!match) return null;
   const hash = await sha256Hex(match[1]);
   const row = await env.DB.prepare("SELECT email FROM customer_sessions WHERE token_hash=? AND expires_at>?").bind(hash, Date.now()).first();
@@ -684,7 +684,7 @@ async function authMe(request,env,headers){
 async function authLogout(request,env,headers){
   const badOrigin=await requireSiteOrigin(request,env,headers);if(badOrigin)return badOrigin;
   await ensureAuthSchema(env);
-  const cookies=request.headers.get("Cookie")||"",match=cookies.match(/(?:^|;\s*)ocg_customer_session=([A-Za-z0-9_-]{40,60})(?:;|$)/);
+  const cookies=request.headers.get("Cookie")||"",match=cookies.match(/(?:^|;\s*)ocg_customer_session=([a-f0-9]{64})(?:;|$)/);
   if(match)await env.DB.prepare("DELETE FROM customer_sessions WHERE token_hash=?").bind(await sha256Hex(match[1])).run();
   return response({signedOut:true},200,{...headers,"Set-Cookie":authCookie("",0)});
 }
