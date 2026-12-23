@@ -509,6 +509,8 @@ paypal-add-to-cart-button{order:5;}
 .offer-form .offer-feedback{min-height:22px;margin:10px 0 0;color:#475467;font-size:14px}
 .offer-form .offer-note{font-size:12px;line-height:1.45;color:#667085}
 .offer-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+
+.how-shop{max-width:1180px;margin:26px auto 34px;padding:0 4%}.how-shop-inner{background:#f6f8fb;border:1px solid #e3e8ef;border-radius:18px;padding:24px}.how-shop h2{margin:0;color:var(--navy);font-size:clamp(24px,3vw,32px)}.how-shop-intro{margin:8px 0 18px;color:var(--muted);line-height:1.55}.how-shop-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.how-shop-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}.how-shop-card h3{margin:0 0 10px;color:var(--navy);font-size:18px}.how-shop-card ol{margin:0;padding-left:21px;color:var(--ink);line-height:1.65}.how-shop-card li+li{margin-top:5px}.how-shop-note{margin:16px 0 0;padding:12px 14px;background:#fff8e8;border-left:4px solid var(--gold);border-radius:8px;color:#344054;line-height:1.55;font-size:14px}@media(max-width:680px){.how-shop{margin:18px auto 24px}.how-shop-inner{padding:18px}.how-shop-grid{grid-template-columns:1fr}}
 </style>
 <style>
 #ocgMenuToggle{display:none}
@@ -614,6 +616,32 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
   <div><b>Quality Items</b><small>Clear photos and descriptions</small></div>
   <div><b>Secure Checkout</b><small>Pay securely with Stripe</small></div>
   <div><b>Customer Support</b><small>Friendly order support</small></div>
+</section>
+
+<section class="how-shop" id="how-to-buy" aria-labelledby="howShopHeading">
+  <div class="how-shop-inner">
+    <h2 id="howShopHeading">How to buy</h2>
+    <p class="how-shop-intro">Choose the option that works for you. An OCG account is optional.</p>
+    <div class="how-shop-grid">
+      <article class="how-shop-card">
+        <h3>Buy at the listed price</h3>
+        <ol>
+          <li>Choose an item and tap <strong>Add to Cart</strong>.</li>
+          <li>Open your cart and continue to secure checkout.</li>
+          <li>Enter your email and shipping details, then pay securely through Stripe.</li>
+        </ol>
+      </article>
+      <article class="how-shop-card">
+        <h3>Make an offer</h3>
+        <ol>
+          <li>Tap <strong>Make an Offer</strong> on the item.</li>
+          <li>Enter your offer, name, and email. A message is optional. Tap <strong>Send Offer</strong>.</li>
+          <li>If OCG accepts, check your email for a secure checkout link. Open it, confirm the details, and complete payment through Stripe.</li>
+        </ol>
+      </article>
+    </div>
+    <p class="how-shop-note"><strong>Offer tip:</strong> Use the same email for your offer and OCG account if you want to view your offer status. An offer does not reserve the item; it is yours after checkout and payment are complete.</p>
+  </div>
 </section>
 
 <main>
