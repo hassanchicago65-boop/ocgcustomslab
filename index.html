@@ -35,8 +35,11 @@ header{background:#fff;display:flex;align-items:center;gap:24px;padding:12px 4%;
 .search input{width:100%;border:1px solid #ccd4df;border-radius:8px 0 0 8px;padding:13px 14px;font-size:15px;outline:none}
 .search button{border:0;background:var(--navy);color:white;padding:0 20px;border-radius:0 8px 8px 0;font-size:19px}
 .header-links{display:flex;gap:18px;font-size:13px;font-weight:800}
-.catnav{background:var(--navy);display:flex;overflow-x:auto;white-space:nowrap;position:sticky;top:87px;z-index:29}
-.catnav a{color:#fff;padding:14px 18px;font-weight:800;font-size:13px}
+.catnav{background:var(--navy);display:flex;overflow-x:auto;white-space:nowrap;position:sticky;top:87px;z-index:29;scrollbar-width:none;-ms-overflow-style:none}
+.catnav::-webkit-scrollbar{display:none}
+.catnav a{color:#fff;padding:14px 18px;font-weight:800;font-size:13px;flex:0 0 auto}
+.catnav a:focus-visible,.hero-actions a:focus-visible,.btn:focus-visible{outline:3px solid var(--gold2);outline-offset:-3px}
+.how-shop{scroll-margin-top:150px}
 .catnav a:hover,.catnav a.active{background:var(--gold);color:#111}
 .hero{min-height:385px;display:flex;align-items:center;background:
 linear-gradient(90deg,rgba(3,14,28,.76) 0%,rgba(3,14,28,.32) 48%,rgba(3,14,28,.04) 100%),
