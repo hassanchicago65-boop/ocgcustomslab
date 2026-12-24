@@ -492,6 +492,8 @@ paypal-add-to-cart-button{order:5;}
   display:none !important;
 }
 .make-offer-btn{min-height:42px;padding:0 16px;border:1px solid #c8a24b;border-radius:9px;background:#d7aa4f;color:#061b33;font-weight:800;cursor:pointer}
+.sold-out-badge{display:inline-block;margin:8px 0;padding:6px 11px;border-radius:999px;background:#fee4e2;color:#912018;font-size:13px;font-weight:800}
+.sold-out-message{margin:14px 0;padding:12px 14px;border-radius:9px;background:#fff1f0;color:#912018;font-weight:800}
 .make-offer-btn:hover{background:#f3d17d;color:#061b33}
 .make-offer-btn:focus-visible{outline:3px solid #061b33;outline-offset:2px}
 
@@ -805,7 +807,7 @@ function slug(s){
 function money(v){ return "$" + Number(v||0).toFixed(2); }
 
 function makeOfferButton(p){
-  if(Number(p.price) <= 0) return "";
+  if(p.status === "Sold Out" || Number(p.price) <= 0) return "";
   return `<button class="make-offer-btn" type="button" data-make-offer="${p.id}">Make an Offer</button>`;
 }
 
@@ -874,6 +876,7 @@ function productCard(p){
       <div class="product-body">
 
   <div class="kicker">${p.category}</div>
+  ${p.status === "Sold Out" ? '<div class="sold-out-badge" role="status">Sold Out</div>' : ""}
 
   <h3>${p.title}</h3>
 <div class="price">${money(p.price)} USD</div>
@@ -1520,6 +1523,7 @@ products.splice(0, products.length, ...mergedProducts);
 
         <div>
           <div class="ocg-detail-category">${p.category}</div>
+            ${p.status === "Sold Out" ? '<div class="sold-out-badge" role="status">Sold Out</div>' : ""}
 
           <h1 class="ocg-detail-title">${p.title}</h1>
 
@@ -1534,7 +1538,7 @@ products.splice(0, products.length, ...mergedProducts);
           </div>
 
           ${
-            p.paypalCartId
+            p.status === "Sold Out" ? '<p class="sold-out-message" role="status">This item is sold out.</p>' : p.paypalCartId
             ? `<paypal-add-to-cart-button data-id="${p.paypalCartId}"></paypal-add-to-cart-button>`
             : ""
           }
@@ -1804,6 +1808,12 @@ document.head.appendChild(mobileProductFix);
       if (!p || !place) return;
 
       const box = document.createElement("div");
+      if (p.status === "Sold Out") {
+        box.innerHTML = '<p class="sold-out-message" role="status">Sold Out</p>';
+        box.className = "ocg-buy-controls";
+        place.replaceChildren(box);
+        return;
+      }
       box.innerHTML = `
         <div class="ocg-qty"><span>Quantity</span><button type="button" data-qty-step="-1" aria-label="Decrease quantity">−</button><input type="number" min="1" value="1" aria-label="Quantity"><button type="button" data-qty-step="1" aria-label="Increase quantity">+</button></div>
         <button type="button" data-add-cart="${id}">Add to Cart</button>`;
