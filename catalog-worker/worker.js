@@ -53,7 +53,7 @@ function rowToProduct(row) {
 
 async function listProducts(env, publicOnly = false) {
   const query = publicOnly
-    ? "SELECT * FROM products WHERE status = 'For Sale' ORDER BY category, title"
+    ? "SELECT * FROM products WHERE status IN ('For Sale', 'Sold Out') ORDER BY category, title"
     : "SELECT * FROM products ORDER BY updated_at DESC, title";
   const { results = [] } = await env.DB.prepare(query).all();
   return results.map(rowToProduct);
@@ -79,7 +79,7 @@ function validProduct(input) {
   if (input.quantity !== null && (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > 1000000)) return "Enter a whole-number stock quantity.";
     if (typeof input.stripeUrl !== "string" || (input.stripeUrl && !input.stripeUrl.startsWith("https://buy.stripe.com/"))) return "Enter a valid Stripe payment link.";
    
-  if (!["For Sale", "Draft", "Archived"].includes(input.status)) return "Choose a valid listing status.";
+  if (!["For Sale", "Sold Out", "Draft", "Archived"].includes(input.status)) return "Choose a valid listing status.";
   return "";
 }
 
