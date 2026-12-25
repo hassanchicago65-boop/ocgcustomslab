@@ -1809,6 +1809,7 @@ document.head.appendChild(mobileProductFix);
 
       const box = document.createElement("div");
       if (p.status === "Sold Out") {
+        if (place.querySelector(".sold-out-message")) return;
         box.innerHTML = '<p class="sold-out-message" role="status">Sold Out</p>';
         box.className = "ocg-buy-controls";
         place.replaceChildren(box);
