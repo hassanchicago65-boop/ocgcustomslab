@@ -46,6 +46,8 @@ function rowToProduct(row) {
     stripeTaxCode: row.stripe_tax_code || "txcd_99999999",
     quantity: row.quantity == null ? null : Number(row.quantity),
     stripeUrl: row.stripe_url || "",
+    paypalCartId: row.paypal_cart_id || "",
+    paypal: row.paypal_url || "",
     
     status: row.status
   };
@@ -108,7 +110,9 @@ async function saveProduct(request, env, headers, id = "") {
   const issue = validProduct(input);
   if (issue) return response({ error: issue }, 400, headers);
   const productId = id || makeId(input.title);
- const values = [productId, input.category, input.title.trim(), input.subtitle.trim(), JSON.stringify(input.images), input.price, input.shipping, input.quantity, input.paypalCartId.trim(), input.paypal.trim(), input.stripeUrl.trim(), (input.stripeTaxCode || "txcd_99999999").trim(), input.status]; 
+ const paypalCartId = typeof input.paypalCartId === "string" ? input.paypalCartId.trim() : "";
+  const paypalUrl = typeof input.paypal === "string" ? input.paypal.trim() : "";
+  const values = [productId, input.category, input.title.trim(), input.subtitle.trim(), JSON.stringify(input.images), input.price, input.shipping, input.quantity, paypalCartId, paypalUrl, input.stripeUrl.trim(), (input.stripeTaxCode || "txcd_99999999").trim(), input.status]; 
   if (id) {
 const result = await env.DB.prepare("UPDATE products SET category=?,title=?,subtitle=?,images_json=?,price=?,shipping=?,quantity=?,paypal_cart_id=?,paypal_url=?,stripe_url=?,stripe_tax_code=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
       .bind(...values.slice(1), id).run();
