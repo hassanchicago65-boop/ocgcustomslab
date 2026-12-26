@@ -525,8 +525,15 @@ paypal-add-to-cart-button{order:5;}
 .ocg-qty button,.ocg-qty input{height:40px;border:1px solid #d7aa4f;background:white;border-radius:7px;color:#061b33;text-align:center;font-size:16px;width:42px}
 .ocg-buy-controls [data-add-cart]{width:100%;padding:14px;background:#dfb343;color:#061b33;border:0;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer}
 @media(max-width:700px){header{gap:8px;flex-wrap:wrap}.brand{flex:1;min-width:0}.brand-text b{font-size:clamp(12px,3.7vw,18px)}.brand-text small{letter-spacing:1px;font-size:8px}#ocgMenuToggle{display:block;width:100%;background:#061b33;color:white;border:0;padding:12px;text-align:left;font-weight:700}.catnav{display:none;position:static;white-space:normal}.catnav.ocg-menu-open{display:flex;flex-wrap:wrap}.catnav a{flex:1 0 45%}}
-</style><style>@media(max-width:700px){#catnav.catnav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;position:sticky;top:66px;scrollbar-width:none}#catnav.catnav::-webkit-scrollbar{display:none}#catnav.catnav a{flex:0 0 auto;padding:12px 14px}}</style></head>
+</style><style>@media(max-width:700px){#catnav.catnav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;position:sticky;top:66px;scrollbar-width:none}#catnav.catnav::-webkit-scrollbar{display:none}#catnav.catnav a{flex:0 0 auto;padding:12px 14px}}
+#backToTop{position:fixed;right:18px;bottom:24px;z-index:1000;display:flex;align-items:center;gap:7px;padding:11px 15px;border:0;border-radius:999px;background:var(--navy);color:#fff;box-shadow:0 5px 18px rgba(6,27,51,.28);font:700 14px Arial,Helvetica,sans-serif;cursor:pointer;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s ease,transform .2s ease,visibility .2s}
+#backToTop.is-visible{opacity:1;visibility:visible;transform:translateY(0)}
+#backToTop .top-arrow{font-size:20px;line-height:1}
+#backToTop:focus-visible{outline:3px solid var(--gold2);outline-offset:3px}
+@media(max-width:700px){#backToTop{right:14px;bottom:18px;padding:10px 13px}}
+</style></head>
 <body>
+<button id="backToTop" type="button" aria-label="Back to top"><span class="top-arrow" aria-hidden="true">↑</span><span>Top</span></button>
 <div class="topbar">
   <span>Welcome to OCG — Trading Cards • Coins • Collectibles • Art • Ceramics • Food & More</span>
   <span>Secure Online Checkout • USPS / UPS Shipping</span>
@@ -2085,6 +2092,16 @@ document.head.appendChild(mobileProductFix);
 }
 </style>
 <script>(()=>{const a=document.createElement("a");a.id="ocgAccountButton";a.href="/account.html";a.textContent="👤 Account";a.setAttribute("aria-label","Customer account");a.title="Customer account";const header=document.querySelector("header");const cart=document.getElementById("ocgCartButton");if(cart)header.insertBefore(a,cart);else header.append(a)})();</script>
+<script>
+(() => {
+  const button = document.getElementById("backToTop");
+  if (!button) return;
+  const update = () => button.classList.toggle("is-visible", window.scrollY > 420);
+  window.addEventListener("scroll", update, { passive: true });
+  update();
+  button.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+})();
+</script>
 </body>
 </html>
 
