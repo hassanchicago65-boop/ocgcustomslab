@@ -516,6 +516,18 @@ paypal-add-to-cart-button{order:5;}
 .offer-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 
 .how-shop{max-width:1180px;margin:26px auto 34px;padding:0 4%}.how-shop-inner{background:#f6f8fb;border:1px solid #e3e8ef;border-radius:18px;padding:24px}.how-shop h2{margin:0;color:var(--navy);font-size:clamp(24px,3vw,32px)}.how-shop-intro{margin:8px 0 18px;color:var(--muted);line-height:1.55}.how-shop-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.how-shop-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}.how-shop-card h3{margin:0 0 10px;color:var(--navy);font-size:18px}.how-shop-card ol{margin:0;padding-left:21px;color:var(--ink);line-height:1.65}.how-shop-card li+li{margin-top:5px}.how-shop-note{margin:16px 0 0;padding:12px 14px;background:#fff8e8;border-left:4px solid var(--gold);border-radius:8px;color:#344054;line-height:1.55;font-size:14px}@media(max-width:680px){.how-shop{margin:18px auto 24px}.how-shop-inner{padding:18px}.how-shop-grid{grid-template-columns:1fr}}
+.mobile-cat-picker{display:none}
+@media(max-width:760px){
+  .catnav{display:none}
+  .mobile-cat-picker{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--navy);color:#fff;font-size:14px;font-weight:800}
+  .mobile-cat-picker select{flex:1;min-width:0;padding:11px 12px;border:1px solid #dfe4eb;border-radius:9px;background:#fff;color:var(--navy);font:inherit;font-weight:700}
+  .category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:28px}
+  .category-art{height:120px}
+  .category-body{padding:11px}
+  .category-body b{font-size:15px}
+  .category-body span{font-size:11px}
+  .how-shop{margin-top:24px}
+}
 </style>
 <style>
 #ocgMenuToggle{display:none}
@@ -562,6 +574,7 @@ paypal-add-to-cart-button{order:5;}
   
 
 <nav class="catnav" id="catnav"></nav>
+<label class="mobile-cat-picker" for="mobileCategorySelect"><span>Browse categories</span><select id="mobileCategorySelect"><option value="#top">Choose a category…</option></select></label>
 
 <section class="hero" id="top"
     style="background:linear-gradient(90deg,rgba(3,14,28,.65),rgba(3,14,28,.05)),url('ocg-banner.png') center/cover no-repeat">
@@ -623,6 +636,17 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
   <div><b>Customer Support</b><small>Friendly order support</small></div>
 </section>
 
+
+
+<main>
+  <section>
+    <h2 class="section-title">Shop by Category</h2>
+    <p class="section-sub">Every product is placed in its correct category so customers can find items quickly.</p>
+    <div class="category-grid" id="categoryGrid"></div>
+  </section>
+
+  <section id="catalog"></section>
+
 <section class="how-shop" id="how-to-buy" aria-labelledby="howShopHeading">
   <div class="how-shop-inner">
     <h2 id="howShopHeading">How to buy</h2>
@@ -648,15 +672,6 @@ document.querySelectorAll(".hero-actions a").forEach(link => {
     <p class="how-shop-note"><strong>Offer tip:</strong> Use the same email for your offer and OCG account if you want to view your offer status. An offer does not reserve the item; it is yours after checkout and payment are complete.</p>
   </div>
 </section>
-
-<main>
-  <section>
-    <h2 class="section-title">Shop by Category</h2>
-    <p class="section-sub">Every product is placed in its correct category so customers can find items quickly.</p>
-    <div class="category-grid" id="categoryGrid"></div>
-  </section>
-
-  <section id="catalog"></section>
 
   <div class="tax-box">
     <b>Sales tax:</b> General merchandise sold from the registered Chicago location is configured at <strong>10.5%</strong> where applicable. Food and beverage items may use different tax rates and are handled separately based on product type.
@@ -1034,17 +1049,41 @@ ${makeOfferButton(p)}
   
 
 
+const populatedCategories = () =>
+  categories.filter(c => products.some(p => p.category === c[0]));
+
 function renderNav(){
+  const active = populatedCategories();
   document.getElementById("catnav").innerHTML =
     `<a href="#top" class="active">Home</a>` +
-    categories.map(c=>`<a href="#${slug(c[0])}">${c[0]}</a>`).join("");
+    active.map(c=>`<a href="#${slug(c[0])}">${c[0]}</a>`).join("");
+
+  const picker = document.getElementById("mobileCategorySelect");
+  if (picker) {
+    picker.innerHTML = `<option value="#top">Choose a category…</option>` +
+      active.map(c=>`<option value="#${slug(c[0])}">${c[0]}</option>`).join("");
+  }
+
   document.getElementById("categoryGrid").innerHTML =
-    categories.map(c=>`
+    active.map(c=>{
+      const item = products.find(p => p.category === c[0] && p.image);
+      const image = item?.image || c[1];
+      const artStyle = image
+        ? `background-image:url('${image}')`
+        : `background:linear-gradient(135deg,#efe7d6,#edf1f6)`;
+      return `
       <a class="category-card" href="#${slug(c[0])}">
-        <div class="category-art" style="${c[1] ? `background-image:url('${c[1]}')` : `background:linear-gradient(135deg,#efe7d6,#edf1f6)`}"></div>
+        <div class="category-art" style="${artStyle}"></div>
         <div class="category-body"><b>${c[0]}</b><span>${c[2]}</span></div>
-      </a>`).join("");
+      </a>`;
+    }).join("");
 }
+
+document.getElementById("mobileCategorySelect")?.addEventListener("change", event => {
+  const target = document.querySelector(event.target.value);
+  if (target) target.scrollIntoView({behavior:"smooth",block:"start"});
+  event.target.value = "#top";
+});
 
 function renderCatalog(query=""){
   const catalog = document.getElementById("catalog");
@@ -1057,29 +1096,23 @@ function renderCatalog(query=""){
   });
 
   const q = query.trim().toLowerCase();
+  const matches = products.filter(p => !q ||
+    (`${p.title||""} ${p.subtitle||""} ${p.category||""}`)
+      .toLowerCase().includes(q));
 
-  catalog.innerHTML = categories.map(c => {
+  catalog.innerHTML = matches.length ? populatedCategories().map(c => {
     const cat = c[0];
-    const items = products.filter(p => {
-      if (p.category !== cat) return false;
-      if (!q) return true;
-      return (`${p.title||""} ${p.subtitle||""} ${p.category||""}`)
-        .toLowerCase().includes(q);
-    });
-
+    const items = matches.filter(p => p.category === cat);
+    if (!items.length) return "";
     return `
       <section class="category-section" id="${slug(cat)}">
         <div class="section-head">
           <h2>${cat}</h2>
           <span>${items.length} item${items.length===1?"":"s"}</span>
         </div>
-        ${items.length
-          ? `<div class="product-grid">${items.map(productCard).join("")}</div>`
-          : `<div class="empty">${q
-              ? "No matching products in this category."
-              : "No products listed in this category yet."}</div>`}
+        <div class="product-grid">${items.map(productCard).join("")}</div>
       </section>`;
-  }).join("");
+  }).join("") : `<p class="empty search-empty">No matching products found.</p>`;
 
   catalog.querySelectorAll("article.product").forEach(card => {
     const title = card.querySelector("h3")?.textContent;
